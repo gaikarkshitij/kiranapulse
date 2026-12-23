@@ -1,0 +1,36 @@
+# Python backend
+server/.venv/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+
+# Local SQLite database, backups, snapshots & Gemma 4 E2B model weights (2.5+ GB)
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/data/backups/
+server/data/snapshots/
+server/data/models/
+*.litertlm
+*.xnnpack_cache
+*.part
+
+# Frontend dependencies & build outputs
+web/node_modules/
+web/dist/
+web/dist-ssr/
+*.local
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

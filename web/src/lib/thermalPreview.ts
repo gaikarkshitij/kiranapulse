@@ -1,0 +1,81 @@
+import { formatBaseQty, formatINR } from './format';
+
+export function drawThermalReceiptCanvas(canvas: HTMLCanvasElement, bill: any, widthMm: 58 | 80 = 58): void {
+  const pxW = widthMm === 58 ? 340 : 440;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const lines: { text: string; font: string; center?: boolean; bold?: boolean }[] = [];
+  const store = bill.store || {};
+
+  lines.push({ text: store.name || 'KiranaPulse Store', font: 'bold 17px "Plus Jakarta Sans", sans-serif', center: true });
+  lines.push({ text: store.address || '', font: '11px "Plus Jakarta Sans", sans-serif', center: true });
+  lines.push({
+    text: `Ph: ${store.phone || ''}${store.gstin ? ` | GSTIN: ${store.gstin}` : ''}`,
+    font: '11px "JetBrains Mono", monospace',
+    center: true,
+  });
+  lines.push({ text: '--------------------------------------------', font: '11px "JetBrains Mono", monospace' });
+  lines.push({
+    text: `Bill: ${bill.bill_no}   ${String(bill.created_at || '').slice(0, 16).replace('T', ' ')}`,
+    font: '11px "JetBrains Mono", monospace',
+  });
+  lines.push({
+    text: `Customer: ${bill.buyer_name_snapshot || 'Walk-in Cash'}`,
+    font: '12px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif',
+  });
+  lines.push({ text: '--------------------------------------------', font: '11px "JetBrains Mono", monospace' });
+
+  for (const item of bill.lines || []) {
+    const label = item.hindi_name ? `${item.product_name_snapshot} (${item.hindi_name})` : item.product_name_snapshot;
+    lines.push({
+      text: label.slice(0, 42),
+      font: '600 12px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif',
+    });
+    const qty = formatBaseQty(item.qty_bu, item.base_unit);
+    const amt = formatINR(item.line_total_paise, true);
+    lines.push({
+      text: `  ${qty.padEnd(18, ' ')} ${amt.padStart(14, ' ')}`,
+      font: '11px "JetBrains Mono", monospace',
+    });
+  }
+
+  lines.push({ text: '--------------------------------------------', font: '11px "JetBrains Mono", monospace' });
+  if (bill.tax_paise > 0) {
+    lines.push({
+      text: `Taxable: ${formatINR(bill.subtotal_paise, true)}  CGST+SGST: ${formatINR(bill.tax_paise, true)}`,
+      font: '11px "JetBrains Mono", monospace',
+    });
+  }
+  lines.push({
+    text: `TOTAL: ${formatINR(bill.total_paise, true)}`,
+    font: 'bold 16px "JetBrains Mono", monospace',
+  });
+  lines.push({
+    text: `Cash ${formatINR(bill.cash_paise)} | UPI ${formatINR(bill.upi_paise)} | Udhaar ${formatINR(bill.udhaar_paise)}`,
+    font: '11px "JetBrains Mono", monospace',
+  });
+  lines.push({ text: 'धन्यवाद! फिर पधारें • Thank You!', font: '600 12px "Noto Sans Devanagari", sans-serif', center: true });
+
+  const totalHeight = 36 + lines.length * 20;
+  canvas.width = pxW;
+  canvas.height = totalHeight;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, pxW, totalHeight);
+  ctx.fillStyle = '#111827';
+  ctx.textBaseline = 'top';
+
+  let y = 16;
+  for (const l of lines) {
+    ctx.font = l.font;
+    if (l.center) {
+      ctx.textAlign = 'center';
+      ctx.fillText(l.text, pxW / 2, y, pxW - 16);
+    } else {
+      ctx.textAlign = 'left';
+      ctx.fillText(l.text, 10, y, pxW - 20);
+    }
+    y += 20;
+  }
+}

@@ -1,0 +1,467 @@
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+from .config import DB_PATH, ensure_directories
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS store (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL,
+    owner_name TEXT NOT NULL,
+    address TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    state_code TEXT NOT NULL DEFAULT '08',
+    gstin TEXT DEFAULT '',
+    tax_mode TEXT NOT NULL DEFAULT 'regular' CHECK (tax_mode IN ('unregistered', 'composition', 'regular')),
+    upi_vpa TEXT NOT NULL DEFAULT '',
+    lang TEXT NOT NULL DEFAULT 'hinglish',
+    grievance_contact TEXT NOT NULL DEFAULT '',
+    delivery_enabled INTEGER NOT NULL DEFAULT 1,
+    lookahead_days INTEGER NOT NULL DEFAULT 7,
+    holdout_pct INTEGER NOT NULL DEFAULT 15 CHECK (holdout_pct >= 5 AND holdout_pct <= 50),
+    quiet_start_hour INTEGER NOT NULL DEFAULT 21,
+    quiet_end_hour INTEGER NOT NULL DEFAULT 9,
+    quiet_override_for_demo INTEGER NOT NULL DEFAULT 0,
+    max_nudges_per_month INTEGER NOT NULL DEFAULT 2,
+    min_days_between_nudges INTEGER NOT NULL DEFAULT 14,
+    store_salt TEXT NOT NULL,
+    onboarding_completed INTEGER NOT NULL DEFAULT 1,
+    recovery_key_hash TEXT NOT NULL DEFAULT '',
+    recovery_key_verified INTEGER NOT NULL DEFAULT 0,
+    encryption_passphrase_hint TEXT NOT NULL DEFAULT '',
+    last_backup_at TEXT DEFAULT '',
+    ai_preferred_model TEXT NOT NULL DEFAULT 'litert-community/gemma-4-E2B-it-litert-lm',
+    ai_preferred_runtime TEXT NOT NULL DEFAULT 'auto',
+    ai_litert_server_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:9379',
+    ai_enable_thinking INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'helper')),
+    pin_hash TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS households (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    family_size INTEGER DEFAULT NULL,
+    lang TEXT NOT NULL DEFAULT 'hindi',
+    address_note TEXT NOT NULL DEFAULT '',
+    credit_limit_paise INTEGER NOT NULL DEFAULT 500000,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    delivery_ok INTEGER NOT NULL DEFAULT 1,
+    buyer_gstin TEXT DEFAULT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'opted_out', 'anonymized')),
+    manual_ration_day INTEGER DEFAULT NULL,
+    paused_until TEXT DEFAULT NULL,
+    suppress_until TEXT DEFAULT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS household_phones (
+    phone TEXT PRIMARY KEY,
+    household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    label TEXT NOT NULL DEFAULT 'primary'
+);
+
+CREATE TABLE IF NOT EXISTS consents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    purpose TEXT NOT NULL CHECK (purpose IN ('billing_notice', 'wa_reminders')),
+    action TEXT NOT NULL CHECK (action IN ('grant', 'withdraw')),
+    notice_version TEXT NOT NULL,
+    at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS staple_groups (
+    id TEXT PRIMARY KEY,
+    canonical_name TEXT NOT NULL,
+    hindi_name TEXT NOT NULL,
+    base_unit TEXT NOT NULL CHECK (base_unit IN ('g', 'ml', 'count')),
+    default_cycle_days INTEGER NOT NULL DEFAULT 30,
+    default_qty_bu INTEGER NOT NULL DEFAULT 1000
+);
+
+CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    hindi_name TEXT NOT NULL DEFAULT '',
+    aliases TEXT NOT NULL DEFAULT '',
+    barcode TEXT DEFAULT NULL,
+    staple_group_id TEXT REFERENCES staple_groups(id),
+    base_qty_bu INTEGER NOT NULL DEFAULT 1000,
+    sell_unit TEXT NOT NULL DEFAULT 'kg',
+    purchase_unit TEXT NOT NULL DEFAULT 'bag',
+    purchase_factor_bu INTEGER NOT NULL DEFAULT 10000,
+    is_loose INTEGER NOT NULL DEFAULT 0,
+    hsn TEXT NOT NULL DEFAULT '1701',
+    reorder_level_bu INTEGER NOT NULL DEFAULT 5000,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tax_rates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hsn TEXT NOT NULL,
+    rate_bp INTEGER NOT NULL,
+    cess_bp INTEGER NOT NULL DEFAULT 0,
+    effective_from TEXT NOT NULL,
+    effective_to TEXT DEFAULT NULL,
+    description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    mrp_paise INTEGER NOT NULL,
+    sell_price_paise INTEGER NOT NULL,
+    cost_price_paise INTEGER NOT NULL DEFAULT 0,
+    expiry_date TEXT DEFAULT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS stock_movements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    batch_id INTEGER REFERENCES batches(id),
+    qty_bu INTEGER NOT NULL,
+    reason TEXT NOT NULL CHECK (reason IN ('opening', 'sale', 'purchase', 'adjust', 'return', 'convert')),
+    note TEXT NOT NULL DEFAULT '',
+    ref_type TEXT DEFAULT NULL,
+    ref_id INTEGER DEFAULT NULL,
+    at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    gstin TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    invoice_no TEXT NOT NULL,
+    invoice_date TEXT NOT NULL,
+    total_paise INTEGER NOT NULL,
+    tax_paise INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS purchase_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    batch_id INTEGER REFERENCES batches(id),
+    qty_bu INTEGER NOT NULL,
+    unit_cost_paise INTEGER NOT NULL,
+    tax_rate_bp INTEGER NOT NULL DEFAULT 0,
+    line_total_paise INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS invoice_series (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fy TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    next_no INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(fy, prefix)
+);
+
+CREATE TABLE IF NOT EXISTS bills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    series_id INTEGER REFERENCES invoice_series(id),
+    bill_no TEXT NOT NULL UNIQUE,
+    household_id INTEGER REFERENCES households(id),
+    buyer_gstin_snapshot TEXT DEFAULT NULL,
+    buyer_name_snapshot TEXT DEFAULT NULL,
+    tax_mode TEXT NOT NULL,
+    subtotal_paise INTEGER NOT NULL,
+    discount_paise INTEGER NOT NULL DEFAULT 0,
+    tax_paise INTEGER NOT NULL DEFAULT 0,
+    cgst_paise INTEGER NOT NULL DEFAULT 0,
+    sgst_paise INTEGER NOT NULL DEFAULT 0,
+    roundoff_paise INTEGER NOT NULL DEFAULT 0,
+    total_paise INTEGER NOT NULL,
+    cash_paise INTEGER NOT NULL DEFAULT 0,
+    upi_paise INTEGER NOT NULL DEFAULT 0,
+    udhaar_paise INTEGER NOT NULL DEFAULT 0,
+    source_nudge_id INTEGER DEFAULT NULL,
+    status TEXT NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'returned', 'partial_return')),
+    created_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS bill_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    batch_id INTEGER REFERENCES batches(id),
+    product_name_snapshot TEXT NOT NULL,
+    hsn_snapshot TEXT NOT NULL,
+    qty_bu INTEGER NOT NULL,
+    unit_price_paise INTEGER NOT NULL,
+    tax_rate_bp INTEGER NOT NULL,
+    tax_paise INTEGER NOT NULL,
+    line_total_paise INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS parked_bills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    label TEXT NOT NULL,
+    household_id INTEGER REFERENCES households(id),
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER REFERENCES bills(id),
+    household_id INTEGER REFERENCES households(id),
+    mode TEXT NOT NULL CHECK (mode IN ('cash', 'upi', 'udhaar_settle', 'refund_cash', 'refund_upi')),
+    amount_paise INTEGER NOT NULL,
+    reference TEXT NOT NULL DEFAULT '',
+    confirmed_by_user_id INTEGER REFERENCES users(id),
+    at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS udhaar_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    bill_id INTEGER REFERENCES bills(id),
+    payment_id INTEGER REFERENCES payments(id),
+    return_id INTEGER DEFAULT NULL,
+    debit_paise INTEGER NOT NULL DEFAULT 0,
+    credit_paise INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS returns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    credit_note_no TEXT NOT NULL UNIQUE,
+    original_bill_id INTEGER NOT NULL REFERENCES bills(id),
+    household_id INTEGER REFERENCES households(id),
+    refund_mode TEXT NOT NULL CHECK (refund_mode IN ('cash', 'upi', 'udhaar_credit')),
+    subtotal_paise INTEGER NOT NULL,
+    tax_paise INTEGER NOT NULL DEFAULT 0,
+    total_paise INTEGER NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS return_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    return_id INTEGER NOT NULL REFERENCES returns(id) ON DELETE CASCADE,
+    bill_line_id INTEGER NOT NULL REFERENCES bill_lines(id),
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    batch_id INTEGER REFERENCES batches(id),
+    qty_bu INTEGER NOT NULL,
+    tax_paise INTEGER NOT NULL DEFAULT 0,
+    line_total_paise INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS predictions (
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    staple_group_id TEXT NOT NULL REFERENCES staple_groups(id),
+    method TEXT NOT NULL CHECK (method IN ('baseline', 'ration', 'manual')),
+    predicted_date TEXT,
+    cycle_days REAL,
+    last_purchase_date TEXT,
+    last_qty_bu INTEGER DEFAULT 0,
+    valid_intervals INTEGER NOT NULL DEFAULT 0,
+    long_gaps_filtered INTEGER NOT NULL DEFAULT 0,
+    cv REAL DEFAULT NULL,
+    confidence TEXT NOT NULL CHECK (confidence IN ('none', 'draft', 'low', 'medium', 'high')),
+    status TEXT NOT NULL CHECK (status IN ('ok', 'due', 'possible_leakage', 'paused')),
+    history_json TEXT NOT NULL DEFAULT '[]',
+    computed_at TEXT NOT NULL,
+    PRIMARY KEY (household_id, staple_group_id)
+);
+
+CREATE TABLE IF NOT EXISTS household_prediction_overrides (
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    staple_group_id TEXT NOT NULL DEFAULT '*',
+    paused INTEGER NOT NULL DEFAULT 0,
+    manual_cycle_days INTEGER DEFAULT NULL,
+    snoozed_until TEXT DEFAULT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (household_id, staple_group_id)
+);
+
+CREATE TABLE IF NOT EXISTS due_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    due_cycle_id TEXT NOT NULL,
+    groups_json TEXT NOT NULL,
+    basket_json TEXT NOT NULL DEFAULT '[]',
+    predicted_date TEXT NOT NULL,
+    estimated_value_paise INTEGER NOT NULL DEFAULT 0,
+    confidence TEXT NOT NULL DEFAULT 'medium',
+    arm TEXT NOT NULL CHECK (arm IN ('treatment', 'holdout')),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'sent', 'skipped', 'snoozed', 'resolved')),
+    outcome TEXT DEFAULT NULL CHECK (outcome IN (NULL, 'bought', 'missed')),
+    outcome_bill_id INTEGER REFERENCES bills(id),
+    created_at TEXT NOT NULL,
+    resolved_at TEXT DEFAULT NULL,
+    UNIQUE(household_id, due_cycle_id)
+);
+
+CREATE TABLE IF NOT EXISTS nudges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    due_event_id INTEGER REFERENCES due_events(id),
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    kind TEXT NOT NULL DEFAULT 'replenishment' CHECK (kind IN ('replenishment', 'winback', 'udhaar')),
+    template_id TEXT NOT NULL DEFAULT 'replenishment_delivery_hi',
+    message_text TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'wa_deeplink',
+    ai_crafted INTEGER NOT NULL DEFAULT 0,
+    sent_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nudge_id INTEGER REFERENCES nudges(id),
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    items_json TEXT NOT NULL,
+    delivery_slot TEXT NOT NULL DEFAULT 'Morning 9-11 AM',
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'packed', 'delivered', 'billed', 'cancelled')),
+    bill_id INTEGER REFERENCES bills(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS model_governance_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_at TEXT NOT NULL,
+    window_days INTEGER NOT NULL DEFAULT 90,
+    sample_size INTEGER NOT NULL,
+    model_hit_rate_pct REAL NOT NULL,
+    baseline_hit_rate_pct REAL NOT NULL,
+    model_mae_days REAL NOT NULL,
+    baseline_mae_days REAL NOT NULL,
+    active_mode TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS breach_incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_type TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    affected_count INTEGER NOT NULL DEFAULT 0,
+    checklist_json TEXT NOT NULL DEFAULT '[]',
+    board_notice_draft TEXT NOT NULL DEFAULT '',
+    customer_notice_draft TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    before_json TEXT DEFAULT NULL,
+    after_json TEXT DEFAULT NULL,
+    at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL DEFAULT 'snapshot' CHECK (kind IN ('snapshot', 'encrypted_backup')),
+    path TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    checksum TEXT NOT NULL,
+    at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS licence (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    key_id TEXT NOT NULL,
+    edition TEXT NOT NULL DEFAULT 'Standard Perpetual',
+    fingerprint TEXT NOT NULL,
+    issued_to TEXT NOT NULL,
+    transfers_used INTEGER NOT NULL DEFAULT 0,
+    transfers_max INTEGER NOT NULL DEFAULT 2,
+    updates_until TEXT NOT NULL,
+    statutory_updates TEXT NOT NULL DEFAULT 'Lifetime Free',
+    signature_hex TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_bills_created_at ON bills(created_at);
+CREATE INDEX IF NOT EXISTS idx_bills_household ON bills(household_id);
+CREATE INDEX IF NOT EXISTS idx_bill_lines_bill ON bill_lines(bill_id);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
+CREATE INDEX IF NOT EXISTS idx_udhaar_household ON udhaar_ledger(household_id);
+CREATE INDEX IF NOT EXISTS idx_household_phones_hh ON household_phones(household_id);
+CREATE INDEX IF NOT EXISTS idx_due_events_hh_status ON due_events(household_id, status);
+CREATE INDEX IF NOT EXISTS idx_nudges_hh_sent ON nudges(household_id, sent_at);
+
+CREATE VIEW IF NOT EXISTS v_product_stock AS
+SELECT
+    p.id AS product_id,
+    COALESCE(SUM(sm.qty_bu), 0) AS stock_bu
+FROM products p
+LEFT JOIN stock_movements sm ON sm.product_id = p.id
+GROUP BY p.id;
+
+CREATE VIEW IF NOT EXISTS v_household_udhaar AS
+SELECT
+    h.id AS household_id,
+    COALESCE(SUM(ul.debit_paise - ul.credit_paise), 0) AS balance_paise
+FROM households h
+LEFT JOIN udhaar_ledger ul ON ul.household_id = h.id
+GROUP BY h.id;
+"""
+
+
+def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
+    ensure_directories()
+    target = db_path or DB_PATH
+    conn = sqlite3.connect(str(target), check_same_thread=False, timeout=15.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=FULL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    conn.execute("PRAGMA busy_timeout=5000;")
+    return conn
+
+
+def init_db(db_path: Path | None = None) -> None:
+    conn = get_connection(db_path)
+    try:
+        conn.executescript(SCHEMA_SQL)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@contextmanager
+def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    conn = get_connection(db_path)
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

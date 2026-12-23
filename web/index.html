@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>@layer properties, theme, base, app-components, utilities;</style>
+    <title>KiranaPulse — Local-First POS, Udhaar &amp; Household Replenishment</title>
+    <meta
+      name="description"
+      content="Offline-first retail POS, GST accounting, DPDP-compliant household ledger, holdout-measured replenishment nudges, and local Gemma 4 E2B AI for Indian kirana stores."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root">
+      <div
+        id="kp-boot-splash"
+        style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;color:#334155;background:#F6F8FB;padding:24px;text-align:center;"
+      >
+        <div>
+          <div style="font-weight:800;font-size:18px;color:#0F172A;">Loading KiranaPulse…</div>
+          <div id="kp-boot-status" style="margin-top:6px;font-size:13px;color:#64748B;">
+            Initializing local POS, Bahi-Khata &amp; Gemma 4 workspace
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.addEventListener('error', function (e) {
+        var el = document.getElementById('kp-boot-status');
+        if (el) el.textContent = 'Startup error: ' + (e.message || 'Failed to load app bundle — try reloading.');
+      });
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

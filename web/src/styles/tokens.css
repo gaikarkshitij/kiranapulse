@@ -1,0 +1,88 @@
+:root {
+  /* Khatabook-Inspired Indian SME Ledger Palette + Liquid Glass Ambient Tokens */
+  --bg-canvas: #F6F8FB;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F6FA;
+  --bg-inset: #E8EEF5;
+
+  /* Khatabook Desktop Deep Navy Sidebar */
+  --bg-nav: #0F1A2E;
+  --bg-nav-hover: #182742;
+  --bg-nav-active: #1E3357;
+
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --text-on-dark: #F8FAFC;
+  --text-on-dark-muted: #94A3B8;
+
+  /* Khatabook Primary Action Cobalt Blue */
+  --accent: #175CD3;
+  --accent-hover: #1449A8;
+  --accent-soft: #EFF6FF;
+
+  /* Khatabook Brand Crimson Red ("You'll Give" / Brand Mark / Overdue) */
+  --brand-red: #D92D20;
+  --brand-red-hover: #B42318;
+  --brand-red-soft: #FEF2F2;
+
+  /* Khatabook Credit Emerald Green ("You'll Get" / Receivable / UPI Paid) */
+  --green: #039855;
+  --green-vivid: #12B76A;
+  --green-hover: #027A48;
+  --green-soft: #ECFDF3;
+
+  --amber: #B45309;
+  --amber-soft: #FFFBEB;
+
+  --red: #D92D20;
+  --red-soft: #FEF2F2;
+
+  --blue: #175CD3;
+  --blue-soft: #EFF6FF;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', 'Source Sans 3', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.85rem;
+  --fs-base: 0.9375rem;
+  --fs-md: 1.05rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 2rem;
+
+  /* Radii & Shadows */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.14);
+
+  --nav-width: 248px;
+  --topbar-height: 64px;
+}
+
+[data-scale="large"] {
+  font-size: 17.5px;
+}
+
+[data-contrast="high"] {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --bg-inset: #E2E8F0;
+  --border: #0F172A;
+  --border-strong: #000000;
+  --text-primary: #000000;
+  --text-secondary: #0F172A;
+  --text-muted: #1E293B;
+  --accent: #0B46B0;
+  --brand-red: #B42318;
+  --green: #027A48;
+}
