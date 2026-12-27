@@ -459,9 +459,9 @@ CREATE TABLE IF NOT EXISTS tally_config (
     updated_at TEXT NOT NULL DEFAULT ''
 );
 
-CREATE TABLE IF NOT EXISTS phonepe_config (
+CREATE TABLE IF NOT EXISTS voxpayment_config (
     id INTEGER PRIMARY KEY CHECK (id = 1),
-    mode TEXT NOT NULL DEFAULT 'direct_upi' CHECK (mode IN ('direct_upi', 'phonepe_sandbox', 'phonepe_uat', 'phonepe_live')),
+    mode TEXT NOT NULL DEFAULT 'direct_upi' CHECK (mode IN ('direct_upi', 'voxpayment_sandbox', 'voxpayment_uat', 'voxpayment_live')),
     merchant_id TEXT NOT NULL DEFAULT '',
     salt_key TEXT NOT NULL DEFAULT '',
     salt_index INTEGER NOT NULL DEFAULT 1,
@@ -480,7 +480,7 @@ CREATE TABLE IF NOT EXISTS phonepe_config (
     updated_at TEXT NOT NULL DEFAULT ''
 );
 
-CREATE TABLE IF NOT EXISTS phonepe_transactions (
+CREATE TABLE IF NOT EXISTS voxpayment_transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     transaction_id TEXT NOT NULL UNIQUE,
     merchant_order_id TEXT NOT NULL DEFAULT '',
@@ -506,7 +506,7 @@ CREATE TABLE IF NOT EXISTS phonepe_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_bills_created_at ON bills(created_at);
-CREATE INDEX IF NOT EXISTS idx_phonepe_txn_status ON phonepe_transactions(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_voxpayment_txn_status ON voxpayment_transactions(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_bills_household ON bills(household_id);
 CREATE INDEX IF NOT EXISTS idx_bill_lines_bill ON bill_lines(bill_id);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
@@ -603,7 +603,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             )
 
     conn.execute("INSERT OR IGNORE INTO tally_config (id) VALUES (1)")
-    conn.execute("INSERT OR IGNORE INTO phonepe_config (id) VALUES (1)")
+    conn.execute("INSERT OR IGNORE INTO voxpayment_config (id) VALUES (1)")
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:

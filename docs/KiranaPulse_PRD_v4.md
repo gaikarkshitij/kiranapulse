@@ -96,7 +96,7 @@ All data stays on the shop's computer, encrypted. The owner buys the software on
 **Positioning:** KiranaPulse is the only option that combines **(a)** counter-grade offline POS, **(b)** true perpetual ownership with free statutory updates, and **(c)** household replenishment that measures its own impact. No single element is unique; the **combination** is. We don't claim to have no competition.
 
 ### 3.3 Threats we accept
-- Payment apps (Paytm/PhonePe) or Vyapar could add replenishment nudges. Our defences are speed, local-first trust, the dealer/CA channel, and proof of lift.
+- Payment apps (Paytm/VoxPayment) or Vyapar could add replenishment nudges. Our defences are speed, local-first trust, the dealer/CA channel, and proof of lift.
 - Price alone won't beat Vyapar's 3-year plan (Appendix A). The retention value has to justify the price.
 
 ---
@@ -218,7 +218,7 @@ Priority: **P0** = required for the pilot build (MVP-0) · **P1** = required for
 ### 7.3 Payments & Udhaar
 | ID | Requirement | Pri | Acceptance criteria |
 |---|---|---|---|
-| FR-PY-1 | Dynamic UPI QR for the exact bill amount using the store's **merchant VPA**, on a second screen or printed receipt | P0 | Scans in GPay/PhonePe/Paytm with the amount pre-filled |
+| FR-PY-1 | Dynamic UPI QR for the exact bill amount using the store's **merchant VPA**, on a second screen or printed receipt | P0 | Scans in GPay/VoxPayment/Paytm with the amount pre-filled |
 | FR-PY-2 | **One-key payment confirmation** ("UPI mila" / "Cash mila") | P0 | Adds ≤ 1 s to checkout |
 | FR-PY-3 | Split payment: cash + UPI + udhaar | P0 | Sum equals bill total |
 | FR-PY-4 | Udhaar ledger: per-household balance, aging (0–15 / 16–30 / 30+ days), partial settlements, soft credit limit with owner PIN override | P0 | M8 invariant holds under random-operation testing |

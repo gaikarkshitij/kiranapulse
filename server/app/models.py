@@ -115,8 +115,8 @@ class TallyConfigUpdateRequest(BaseModel):
     tally_http_url: str | None = Field(default=None, max_length=120)
 
 
-class PhonePeConfigUpdateRequest(BaseModel):
-    mode: Literal["direct_upi", "phonepe_sandbox", "phonepe_uat", "phonepe_live"] | None = None
+class VoxPaymentConfigUpdateRequest(BaseModel):
+    mode: Literal["direct_upi", "voxpayment_sandbox", "voxpayment_uat", "voxpayment_live"] | None = None
     merchant_id: str | None = Field(default=None, max_length=80)
     salt_key: str | None = Field(default=None, max_length=160)
     salt_index: int | None = Field(default=None, ge=1, le=99)
@@ -134,7 +134,7 @@ class PhonePeConfigUpdateRequest(BaseModel):
     qr_expiry_seconds: int | None = Field(default=None, ge=60, le=1800)
 
 
-class PhonePeInitRequest(BaseModel):
+class VoxPaymentInitRequest(BaseModel):
     solution_type: Literal["DQR", "DQR_DEVICE", "EDC", "PAYLINK", "STATIC_QR"] = "DQR"
     amount_paise: int = Field(..., ge=100)
     household_id: int | None = None
@@ -145,22 +145,22 @@ class PhonePeInitRequest(BaseModel):
     payment_modes: list[Literal["CARD", "DQR"]] = Field(default_factory=lambda: ["CARD", "DQR"])
 
 
-class PhonePeSimulateRequest(BaseModel):
+class VoxPaymentSimulateRequest(BaseModel):
     outcome: Literal["PAYMENT_SUCCESS", "PAYMENT_FAILED", "REQUEST_EXPIRED"] = "PAYMENT_SUCCESS"
     instrument: Literal["UPI", "CARD", "WALLET"] = "UPI"
 
 
-class PhonePeCallbackRequest(BaseModel):
+class VoxPaymentCallbackRequest(BaseModel):
     response: str = Field(..., min_length=4)
 
 
-class PhonePeRefundRequest(BaseModel):
+class VoxPaymentRefundRequest(BaseModel):
     transaction_id: str = Field(..., min_length=4, max_length=60)
     amount_paise: int | None = Field(default=None, ge=100)
     reason: str = Field(default="Customer return / refund", max_length=160)
 
 
-class PhonePeTagStaticQrRequest(BaseModel):
+class VoxPaymentTagStaticQrRequest(BaseModel):
     transaction_id: str = Field(..., min_length=4, max_length=60)
     bill_id: int
 

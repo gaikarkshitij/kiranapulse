@@ -32,7 +32,7 @@ def reset_and_seed(conn: sqlite3.Connection) -> None:
     tables = [
         "audit_log", "breach_incidents", "model_governance_runs", "orders", "nudges", "due_events",
         "household_prediction_overrides", "predictions", "return_lines", "returns", "udhaar_ledger",
-        "phonepe_transactions", "upi_statement_entries", "payments", "parked_bills", "bill_lines", "bills", "invoice_series",
+        "voxpayment_transactions", "upi_statement_entries", "payments", "parked_bills", "bill_lines", "bills", "invoice_series",
         "purchase_lines", "purchases", "suppliers", "stock_movements", "batches", "tax_rates", "products",
         "staple_groups", "consents", "household_phones", "households", "users", "snapshots", "licence", "store",
     ]

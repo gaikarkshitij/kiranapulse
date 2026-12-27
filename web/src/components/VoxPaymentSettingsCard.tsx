@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Copy, CreditCard, ExternalLink, QrCode, Save, Smartphone, Zap } from 'lucide-react';
+import { CheckCircle2, Copy, CreditCard, QrCode, Save, Smartphone, Zap } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { apiFetch } from '@/lib/api';
 
-interface PhonePePartnerSettingsCardProps {
+interface VoxPaymentSettingsCardProps {
   onNotify: (msg: string, kind?: 'info' | 'success' | 'error') => void;
 }
 
-export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProps> = ({ onNotify }) => {
+export const VoxPaymentSettingsCard: React.FC<VoxPaymentSettingsCardProps> = ({ onNotify }) => {
   const [cfg, setCfg] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
   const [saltKeyInput, setSaltKeyInput] = useState('');
@@ -17,7 +17,7 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
 
   async function load() {
     try {
-      const res = await apiFetch('/api/v1/phonepe/config');
+      const res = await apiFetch('/api/v1/voxpayment/config');
       const c = res.config || {};
       setCfg(c);
       setForm({
@@ -49,8 +49,8 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
 
   const defaultCallbackUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/api/v1/payments/phonepe/callback`
-      : 'https://kiranapulse.cloud.run/api/v1/payments/phonepe/callback';
+      ? `${window.location.origin}/api/v1/payments/voxpayment/callback`
+      : 'https://kiranapulse.cloud.run/api/v1/payments/voxpayment/callback';
 
   async function saveConfig(e: React.FormEvent) {
     e.preventDefault();
@@ -76,14 +76,14 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
       if (saltKeyInput.trim()) {
         payload.salt_key = saltKeyInput.trim();
       }
-      await apiFetch('/api/v1/phonepe/config', {
+      await apiFetch('/api/v1/voxpayment/config', {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
-      onNotify('PhonePe Offline Partner payment settings saved', 'success');
+      onNotify('VoxPayment Offline Partner payment settings saved', 'success');
       await load();
     } catch (err: any) {
-      onNotify(err.message || 'Could not save PhonePe settings', 'error');
+      onNotify(err.message || 'Could not save VoxPayment settings', 'error');
     } finally {
       setSaving(false);
     }
@@ -105,30 +105,22 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
         <div>
           <div className="row-flex flex-wrap gap-2">
             <Zap size={18} className="text-[#5F259F]" />
-            <h3>PhonePe Offline Partner Payment Suite</h3>
-            <span className={`badge ${form.mode === 'phonepe_live' ? 'badge-green' : form.mode === 'direct_upi' ? '' : 'badge-blue'}`}>
-              {form.mode === 'phonepe_live'
+            <h3>VoxPayment Offline Partner Payment Suite</h3>
+            <span className={`badge ${form.mode === 'voxpayment_live' ? 'badge-green' : form.mode === 'direct_upi' ? '' : 'badge-blue'}`}>
+              {form.mode === 'voxpayment_live'
                 ? 'Live Connected'
-                : form.mode === 'phonepe_uat'
-                  ? 'PhonePe UAT'
-                  : form.mode === 'phonepe_sandbox'
+                : form.mode === 'voxpayment_uat'
+                  ? 'VoxPayment UAT'
+                  : form.mode === 'voxpayment_sandbox'
                     ? 'Sandbox Simulator'
                     : 'Direct UPI Mode'}
             </span>
           </div>
           <div className="mt-0.5 text-xs text-slate-500">
-            PhonePe Offline API compatible (Dynamic QR, DQR Device / SmartPod, Integrated EDC Card+UPI, Payment Links &amp; Integrated Static QR). Auto-verifies payments via SHA-256 <span className="mono">X-VERIFY</span> S2S callback &amp; status polling.
+            VoxPayment Offline API compatible (Dynamic QR, DQR Device / SmartPod, Integrated EDC Card+UPI, Payment Links &amp; Integrated Static QR). Auto-verifies payments via SHA-256 <span className="mono">X-VERIFY</span> S2S callback &amp; status polling.
           </div>
         </div>
-        <a
-          href="https://www.phonepe.com/business-solutions/offline-merchant/partner-program/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn btn-sm"
-        >
-          <span>PhonePe Partner Program</span>
-          <ExternalLink size={13} />
-        </a>
+        <span className="badge badge-blue">Offline Partner API v3</span>
       </div>
 
       <div className="grid-2 gap-3">
@@ -139,13 +131,13 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
           onValueChange={(val) => val && setForm({ ...form, mode: val })}
           options={[
             { value: 'direct_upi', label: 'Direct UPI QR (Zero Setup, Manual Confirm)' },
-            { value: 'phonepe_sandbox', label: 'PhonePe Offline Sandbox (Built-in Simulator — Demo Ready)' },
-            { value: 'phonepe_uat', label: 'PhonePe Offline UAT (mercury-uat.phonepe.com)' },
-            { value: 'phonepe_live', label: 'PhonePe Offline Live (Production Credentials)' },
+            { value: 'voxpayment_sandbox', label: 'VoxPayment Offline Sandbox (Built-in Simulator — Demo Ready)' },
+            { value: 'voxpayment_uat', label: 'VoxPayment Offline UAT (sandbox.voxpayment.in)' },
+            { value: 'voxpayment_live', label: 'VoxPayment Offline Live (Production Credentials)' },
           ]}
         />
         <div>
-          <label className="field-label">S2S Callback URL (register in PhonePe Partner Portal)</label>
+          <label className="field-label">S2S Callback URL (register in VoxPayment Partner Portal)</label>
           <div className="flex gap-1.5">
             <input
               className="input mono flex-1 text-xs"
@@ -179,7 +171,7 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
               <input
                 type="password"
                 className="input mono"
-                placeholder={cfg.salt_key_configured ? 'Leave blank to keep saved key' : 'Enter PhonePe Salt Key'}
+                placeholder={cfg.salt_key_configured ? 'Leave blank to keep saved key' : 'Enter VoxPayment Salt Key'}
                 value={saltKeyInput}
                 onChange={(e) => setSaltKeyInput(e.target.value)}
               />
@@ -208,7 +200,7 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
 
           <div className="grid-4 gap-2.5">
             <div>
-              <label className="field-label">PhonePe Store ID</label>
+              <label className="field-label">VoxPayment Store ID</label>
               <input
                 className="input mono"
                 placeholder="MS26033014..."
@@ -249,7 +241,7 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
         </>
       )}
 
-      {/* Enabled Solutions Matrix (mirrors PhonePe Offline Partner 5-solution suite) */}
+      {/* Enabled Solutions Matrix (mirrors VoxPayment Offline Partner 5-solution suite) */}
       <div className="grid-3 gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
         <Switch
           size="sm"
@@ -302,7 +294,7 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
       <div className="row-flex justify-between">
         <div className="row-flex gap-1.5 text-xs text-slate-500">
           <CheckCircle2 size={14} className="text-[#039855]" />
-          <span>Zero fake-screenshot risk when PhonePe S2S verification is active</span>
+          <span>Zero fake-screenshot risk when VoxPayment S2S verification is active</span>
         </div>
         <GlassButton
           type="submit"
@@ -313,7 +305,7 @@ export const PhonePePartnerSettingsCard: React.FC<PhonePePartnerSettingsCardProp
           iconPosition="start"
           disabled={saving}
         >
-          {saving ? 'Saving…' : 'Save PhonePe Settings'}
+          {saving ? 'Saving…' : 'Save VoxPayment Settings'}
         </GlassButton>
       </div>
     </form>

@@ -162,7 +162,7 @@ const english: HomeCopy = {
       'Sunita Agarwal — ₹1,150 for 34 days. Shall I send her a polite WhatsApp reminder with a UPI QR?',
   },
   strip: [
-    'Take UPI on GPay, PhonePe, Paytm & BHIM — no fee',
+    'Take UPI on VoxPayment, GPay, Paytm & BHIM — no fee',
     'Print on small 2-inch / 3-inch bill printers or A4',
     'Works with barcode scanners & weighing scales',
     'Monthly GST reports ready for your CA',
@@ -295,7 +295,7 @@ const english: HomeCopy = {
     h2: 'How KiranaPulse is different',
     note:
       'Based on each app’s public website, checked December 2026. Apps change often — please check their websites for the latest features and prices.',
-    headers: ['', 'KiranaPulse', 'Khatabook', 'myBillBook / Vyapar', 'PhonePe Business'],
+    headers: ['', 'KiranaPulse', 'Khatabook', 'myBillBook / Vyapar', 'VoxPayment / Soundbox apps'],
     rows: [
       ['Free and open source', 'Yes', 'No', 'No', 'No'],
       ['Install on your own computer, fully offline', 'Yes, free', 'No', 'Desktop app (paid plans)', 'No'],
@@ -420,7 +420,7 @@ const hindi: HomeCopy = {
     askAnswer: 'सुनीता अग्रवाल — ₹1,150, 34 दिन से। क्या UPI QR के साथ विनम्र WhatsApp याद दिलाऊँ?',
   },
   strip: [
-    'GPay, PhonePe, Paytm और BHIM से UPI — कोई शुल्क नहीं',
+    'VoxPayment, GPay, Paytm और BHIM से UPI — कोई शुल्क नहीं',
     'छोटे 2-इंच / 3-इंच बिल प्रिंटर या A4 पर छापें',
     'बारकोड स्कैनर और तराज़ू के साथ काम करता है',
     'CA के लिए महीने की GST रिपोर्ट तैयार',
@@ -552,7 +552,7 @@ const hindi: HomeCopy = {
     h2: 'KiranaPulse कैसे अलग है',
     note:
       'हर ऐप की सार्वजनिक वेबसाइट के आधार पर, दिसंबर 2026 में जाँचा गया। ऐप बदलते रहते हैं — ताज़ा जानकारी के लिए उनकी वेबसाइट देखें।',
-    headers: ['', 'KiranaPulse', 'Khatabook', 'myBillBook / Vyapar', 'PhonePe Business'],
+    headers: ['', 'KiranaPulse', 'Khatabook', 'myBillBook / Vyapar', 'VoxPayment / Soundbox apps'],
     rows: [
       ['मुफ़्त और ओपन सोर्स', 'हाँ', 'नहीं', 'नहीं', 'नहीं'],
       ['अपने कंप्यूटर पर, पूरी तरह ऑफ़लाइन', 'हाँ, मुफ़्त', 'नहीं', 'डेस्कटॉप ऐप (पेड प्लान)', 'नहीं'],
@@ -676,7 +676,7 @@ const hinglish: HomeCopy = {
     askAnswer: 'Sunita Agarwal — ₹1,150, 34 din se. Kya UPI QR ke saath polite WhatsApp reminder bhejoon?',
   },
   strip: [
-    'GPay, PhonePe, Paytm aur BHIM se UPI — koi fee nahi',
+    'VoxPayment, GPay, Paytm aur BHIM se UPI — koi fee nahi',
     'Chhote 2-inch / 3-inch bill printer ya A4 par print',
     'Barcode scanner aur taraazu ke saath chalta hai',
     'CA ke liye mahine ki GST report ready',
@@ -808,7 +808,7 @@ const hinglish: HomeCopy = {
     h2: 'KiranaPulse kaise alag hai',
     note:
       'Har app ki public website ke aadhaar par, December 2026 mein check kiya gaya. Apps badalte rehte hain — latest jaankari ke liye unki website dekhein.',
-    headers: ['', 'KiranaPulse', 'Khatabook', 'myBillBook / Vyapar', 'PhonePe Business'],
+    headers: ['', 'KiranaPulse', 'Khatabook', 'myBillBook / Vyapar', 'VoxPayment / Soundbox apps'],
     rows: [
       ['Free aur open source', 'Haan', 'Nahi', 'Nahi', 'Nahi'],
       ['Apne computer par, poori tarah offline', 'Haan, free', 'Nahi', 'Desktop app (paid plan)', 'Nahi'],

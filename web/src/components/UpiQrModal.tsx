@@ -28,8 +28,8 @@ interface UpiQrModalProps {
   busy?: boolean;
 }
 
-type CheckoutRail = 'direct_upi' | 'phonepe';
-type PhonePeSolution = 'DQR' | 'DQR_DEVICE' | 'EDC' | 'PAYLINK';
+type CheckoutRail = 'direct_upi' | 'voxpayment';
+type VoxPaymentSolution = 'DQR' | 'DQR_DEVICE' | 'EDC' | 'PAYLINK';
 
 function makeUpiBillRef(): string {
   const now = new Date();
@@ -59,28 +59,28 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   const [upiRef, setUpiRef] = useState<string>('');
   const [upiUtr, setUpiUtr] = useState<string>('');
 
-  // PhonePe Offline Partner Suite state
-  const [solution, setSolution] = useState<PhonePeSolution>('DQR');
+  // VoxPayment Offline Partner Suite state
+  const [solution, setSolution] = useState<VoxPaymentSolution>('DQR');
   const [paylinkPhone, setPaylinkPhone] = useState('');
   const [ppTxn, setPpTxn] = useState<any | null>(null);
   const [ppQrUrl, setPpQrUrl] = useState<string | null>(null);
   const [ppBusy, setPpBusy] = useState(false);
   const [ppError, setPpError] = useState<string | null>(null);
 
-  // Load PhonePe config when modal opens
+  // Load VoxPayment config when modal opens
   useEffect(() => {
     if (!open) return;
     let active = true;
     setPpTxn(null);
     setPpError(null);
     setPaylinkPhone('');
-    apiFetch('/api/v1/phonepe/config')
+    apiFetch('/api/v1/voxpayment/config')
       .then((res) => {
         if (!active) return;
         const c = res.config || {};
         setPpConfig(c);
         if (c.mode && c.mode !== 'direct_upi') {
-          setRail('phonepe');
+          setRail('voxpayment');
         } else {
           setRail('direct_upi');
         }
@@ -119,8 +119,8 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     };
   }, [open, rail, amountPaise, storeName]);
 
-  // Initiate PhonePe Offline payment
-  async function initiatePhonePe(sol: PhonePeSolution) {
+  // Initiate VoxPayment Offline payment
+  async function initiateVoxPayment(sol: VoxPaymentSolution) {
     setPpBusy(true);
     setPpError(null);
     setPpTxn(null);
@@ -129,7 +129,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
       setPpQrUrl(null);
     }
     try {
-      const res = await apiFetch('/api/v1/phonepe/init', {
+      const res = await apiFetch('/api/v1/voxpayment/init', {
         method: 'POST',
         body: JSON.stringify({
           solution_type: sol,
@@ -145,17 +145,17 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
         setPpQrUrl(URL.createObjectURL(blob));
       }
     } catch (e: any) {
-      setPpError(e.message || 'Could not initiate PhonePe payment');
+      setPpError(e.message || 'Could not initiate VoxPayment payment');
     } finally {
       setPpBusy(false);
     }
   }
 
-  // Auto-init when switching into PhonePe DQR / DQR_DEVICE / EDC
+  // Auto-init when switching into VoxPayment DQR / DQR_DEVICE / EDC
   useEffect(() => {
-    if (!open || rail !== 'phonepe') return;
+    if (!open || rail !== 'voxpayment') return;
     if (solution !== 'PAYLINK') {
-      void initiatePhonePe(solution);
+      void initiateVoxPayment(solution);
     } else {
       setPpTxn(null);
       setPpError(null);
@@ -163,19 +163,19 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, rail, solution, amountPaise]);
 
-  // Clean up PhonePe QR object URL on unmount
+  // Clean up VoxPayment QR object URL on unmount
   useEffect(() => {
     return () => {
       if (ppQrUrl) URL.revokeObjectURL(ppQrUrl);
     };
   }, [ppQrUrl]);
 
-  // Live status polling while PhonePe transaction is PAYMENT_PENDING
+  // Live status polling while VoxPayment transaction is PAYMENT_PENDING
   useEffect(() => {
-    if (!open || rail !== 'phonepe' || !ppTxn || ppTxn.status !== 'PAYMENT_PENDING') return;
+    if (!open || rail !== 'voxpayment' || !ppTxn || ppTxn.status !== 'PAYMENT_PENDING') return;
     const tid = ppTxn.transaction_id;
     const timer = window.setInterval(() => {
-      apiFetch(`/api/v1/phonepe/status/${encodeURIComponent(tid)}`)
+      apiFetch(`/api/v1/voxpayment/status/${encodeURIComponent(tid)}`)
         .then((st) => {
           if (st.status !== 'PAYMENT_PENDING') {
             setPpTxn((prev: any) => ({ ...(prev || {}), ...st }));
@@ -192,7 +192,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     if (!ppTxn) return;
     setPpBusy(true);
     try {
-      const res = await apiFetch(`/api/v1/phonepe/simulate/${encodeURIComponent(ppTxn.transaction_id)}`, {
+      const res = await apiFetch(`/api/v1/voxpayment/simulate/${encodeURIComponent(ppTxn.transaction_id)}`, {
         method: 'POST',
         body: JSON.stringify({ outcome, instrument }),
       });
@@ -204,9 +204,9 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     }
   }
 
-  async function cancelPhonePeAndClose() {
+  async function cancelVoxPaymentAndClose() {
     if (ppTxn && ppTxn.status === 'PAYMENT_PENDING') {
-      void apiFetch(`/api/v1/phonepe/cancel/${encodeURIComponent(ppTxn.transaction_id)}`, { method: 'POST' }).catch(() => {});
+      void apiFetch(`/api/v1/voxpayment/cancel/${encodeURIComponent(ppTxn.transaction_id)}`, { method: 'POST' }).catch(() => {});
     }
     onCancel();
   }
@@ -215,7 +215,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     if (!ppTxn?.pay_link) return;
     const clean = paylinkPhone.replace(/\D/g, '').slice(-10);
     const msg = encodeURIComponent(
-      `Namaste! Please pay ₹${(amountPaise / 100).toFixed(2)} for your ${storeName || 'KiranaPulse'} bill using this PhonePe link: ${ppTxn.pay_link}`,
+      `Namaste! Please pay ₹${(amountPaise / 100).toFixed(2)} for your ${storeName || 'KiranaPulse'} bill using this VoxPayment link: ${ppTxn.pay_link}`,
     );
     const url = clean.length === 10 ? `https://wa.me/91${clean}?text=${msg}` : `https://wa.me/?text=${msg}`;
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -224,22 +224,22 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   return (
     <MotionModal
       open={open}
-      onClose={busy ? undefined : cancelPhonePeAndClose}
-      ariaLabel="UPI & PhonePe Offline Payment"
+      onClose={busy ? undefined : cancelVoxPaymentAndClose}
+      ariaLabel="UPI & VoxPayment Offline Payment"
       maxWidth={510}
       cardClassName="text-center"
     >
       <div className="modal-header">
         <div className="row-flex">
-          {rail === 'phonepe' ? <Zap size={18} className="text-[#5F259F]" /> : <QrCode size={18} />}
-          <h3>{rail === 'phonepe' ? 'PhonePe Offline Partner Checkout' : 'Dynamic UPI QR'}</h3>
+          {rail === 'voxpayment' ? <Zap size={18} className="text-[#5F259F]" /> : <QrCode size={18} />}
+          <h3>{rail === 'voxpayment' ? 'VoxPayment Offline Partner Checkout' : 'Dynamic UPI QR'}</h3>
         </div>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={cancelPhonePeAndClose} aria-label="Close payment modal">
+        <button type="button" className="btn btn-sm btn-ghost" onClick={cancelVoxPaymentAndClose} aria-label="Close payment modal">
           <X size={16} />
         </button>
       </div>
 
-      {/* Rail Switcher: Direct UPI vs PhonePe Offline Partner Suite */}
+      {/* Rail Switcher: Direct UPI vs VoxPayment Offline Partner Suite */}
       <div className="mb-3 flex justify-center">
         <GlassTabs<CheckoutRail>
           aria-label="Payment Rail"
@@ -249,13 +249,13 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
           options={[
             { value: 'direct_upi', label: 'Direct UPI QR' },
             {
-              value: 'phonepe',
+              value: 'voxpayment',
               label:
-                ppConfig?.mode === 'phonepe_live'
-                  ? 'PhonePe Live'
-                  : ppConfig?.mode === 'phonepe_uat'
-                    ? 'PhonePe UAT'
-                    : 'PhonePe Offline Suite',
+                ppConfig?.mode === 'voxpayment_live'
+                  ? 'VoxPayment Live'
+                  : ppConfig?.mode === 'voxpayment_uat'
+                    ? 'VoxPayment UAT'
+                    : 'VoxPayment Offline Suite',
             },
           ]}
         />
@@ -307,12 +307,12 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
 
           <div className="banner" style={{ textAlign: 'left', marginBottom: 14 }}>
             <span>
-              Bill reference <span className="mono font-semibold">{upiRef}</span> is embedded in the QR (<span className="mono">tr</span>) for easy day-end bank/PhonePe/Paytm CSV matching.
+              Bill reference <span className="mono font-semibold">{upiRef}</span> is embedded in the QR (<span className="mono">tr</span>) for easy day-end bank/UPI app CSV matching.
             </span>
           </div>
 
           <div className="row-flex justify-center gap-2.5">
-            <GlassButton size="md" material="clear" onClick={cancelPhonePeAndClose} disabled={busy}>
+            <GlassButton size="md" material="clear" onClick={cancelVoxPaymentAndClose} disabled={busy}>
               Cancel
             </GlassButton>
             <GlassButton
@@ -330,11 +330,11 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
           </div>
         </>
       ) : (
-        /* PhonePe Offline Partner 4-Mode Checkout Suite */
+        /* VoxPayment Offline Partner 4-Mode Checkout Suite */
         <div className="space-y-3">
           <div className="flex justify-center">
-            <GlassTabs<PhonePeSolution>
-              aria-label="PhonePe Offline Solution"
+            <GlassTabs<VoxPaymentSolution>
+              aria-label="VoxPayment Offline Solution"
               size="sm"
               value={solution}
               onValueChange={setSolution}
@@ -363,7 +363,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                   className="bg-[#5F259F] text-white"
                   icon={<Link2 />}
                   iconPosition="start"
-                  onClick={() => void initiatePhonePe('PAYLINK')}
+                  onClick={() => void initiateVoxPayment('PAYLINK')}
                   disabled={ppBusy}
                 >
                   Generate Link
@@ -383,7 +383,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
           {ppBusy && !ppTxn && (
             <div className="surface-subtle flex items-center justify-center gap-2 p-6 text-xs text-slate-600">
               <Loader2 size={16} className="animate-spin text-[#5F259F]" />
-              <span>Calling PhonePe Offline API ({solution})…</span>
+              <span>Calling VoxPayment Offline API ({solution})…</span>
             </div>
           )}
 
@@ -398,14 +398,14 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                 <div className="rounded-xl border border-[#A6F4C5] bg-[#ECFDF3] p-4 text-left">
                   <div className="flex items-center gap-2 text-sm font-extrabold text-[#039855]">
                     <CheckCircle2 size={20} />
-                    <span>Payment Verified by PhonePe!</span>
+                    <span>Payment Verified by VoxPayment!</span>
                   </div>
                   <div className="mt-2 space-y-1 text-xs text-slate-700">
                     <div>
                       UTR: <strong className="mono text-slate-900">{ppTxn.utr || '—'}</strong>
                     </div>
                     <div>
-                      PhonePe Ref: <span className="mono">{ppTxn.provider_reference_id || '—'}</span> · Mode:{' '}
+                      VoxPayment Ref: <span className="mono">{ppTxn.provider_reference_id || '—'}</span> · Mode:{' '}
                       <strong>{ppTxn.payment_instrument || 'UPI'}</strong>
                     </div>
                     <div className="text-[#039855]">Auto-reconciled — zero fake-screenshot risk.</div>
@@ -415,7 +415,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                 <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#B42318]">
                   <div className="font-bold">Payment {ppTxn.status.replace('_', ' ')}</div>
                   <div className="mt-2">
-                    <GlassButton size="sm" material="clear" icon={<RefreshCw />} iconPosition="start" onClick={() => void initiatePhonePe(solution)}>
+                    <GlassButton size="sm" material="clear" icon={<RefreshCw />} iconPosition="start" onClick={() => void initiateVoxPayment(solution)}>
                       Retry Payment Request
                     </GlassButton>
                   </div>
@@ -424,14 +424,14 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                 <>
                   {solution === 'DQR' && ppQrUrl && (
                     <div className="inline-block rounded-xl border border-[#5F259F]/25 bg-white p-3">
-                      <img src={ppQrUrl} alt="PhonePe Dynamic QR" style={{ width: 190, height: 190, display: 'block' }} />
+                      <img src={ppQrUrl} alt="VoxPayment Dynamic QR" style={{ width: 190, height: 190, display: 'block' }} />
                     </div>
                   )}
 
                   {solution === 'DQR_DEVICE' && (
                     <div className="rounded-xl border border-[#5F259F]/25 bg-[#F5F0FF] p-4 text-xs text-slate-700">
                       <Smartphone size={26} className="mx-auto mb-1.5 text-[#5F259F]" />
-                      <div className="font-bold text-[#5F259F]">Pushed to PhonePe DQR Device / SmartPod</div>
+                      <div className="font-bold text-[#5F259F]">Pushed to VoxPayment DQR Device / SmartPod</div>
                       <div className="mono mt-1">Terminal: {ppTxn.terminal_id} · Store: {ppTxn.store_id}</div>
                       <div className="mt-1 text-slate-500">Customer scans the glowing counter display to pay exact amount.</div>
                     </div>
@@ -440,7 +440,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
                   {solution === 'EDC' && (
                     <div className="rounded-xl border border-[#175CD3]/25 bg-[#EFF6FF] p-4 text-xs text-slate-700">
                       <CreditCard size={26} className="mx-auto mb-1.5 text-[#175CD3]" />
-                      <div className="font-bold text-[#175CD3]">Sent to Integrated PhonePe EDC Machine</div>
+                      <div className="font-bold text-[#175CD3]">Sent to Integrated VoxPayment EDC Machine</div>
                       <div className="mono mt-1">EDC Terminal: {ppTxn.terminal_id} · Modes: CARD + DQR</div>
                       <div className="mt-1 text-slate-500">Customer can Tap/Swipe Debit/Credit Card or scan QR on the EDC terminal.</div>
                     </div>
@@ -448,7 +448,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
 
                   {solution === 'PAYLINK' && ppTxn.pay_link && (
                     <div className="rounded-xl border border-[#5F259F]/25 bg-[#F5F0FF] p-3.5 text-left text-xs">
-                      <div className="font-bold text-[#5F259F]">PhonePe Payment Link Ready</div>
+                      <div className="font-bold text-[#5F259F]">VoxPayment Payment Link Ready</div>
                       <div className="mono mt-1 break-all text-slate-800">{ppTxn.pay_link}</div>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <GlassButton
@@ -476,7 +476,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
 
                   <div className="flex items-center justify-center gap-2 text-xs text-slate-600">
                     <Loader2 size={14} className="animate-spin text-[#5F259F]" />
-                    <span>Listening for PhonePe S2S confirmation…</span>
+                    <span>Listening for VoxPayment S2S confirmation…</span>
                   </div>
 
                   {/* Sandbox Simulator controls (only shown in Sandbox mode) */}
@@ -511,7 +511,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
           )}
 
           <div className="row-flex justify-center gap-2.5 pt-1">
-            <GlassButton size="md" material="clear" onClick={cancelPhonePeAndClose} disabled={busy}>
+            <GlassButton size="md" material="clear" onClick={cancelVoxPaymentAndClose} disabled={busy}>
               Cancel
             </GlassButton>
             <GlassButton

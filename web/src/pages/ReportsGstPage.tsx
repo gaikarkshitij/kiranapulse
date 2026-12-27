@@ -243,7 +243,7 @@ export const ReportsGstPage: React.FC<ReportsGstPageProps> = ({ onNotify }) => {
               <h3>Day-End UPI Reconciliation</h3>
             </div>
             <div className="text-xs text-slate-500">
-              Upload your PhonePe / Paytm / GPay / Bank statement (.csv or .xlsx) to auto-match UPI bills by UTR, QR Bill Ref (<span className="mono">tr</span>), and amount
+              Upload your VoxPayment / GPay / Paytm / Bank statement (.csv or .xlsx) to auto-match UPI bills by UTR, QR Bill Ref (<span className="mono">tr</span>), and amount
             </div>
           </div>
           <div className="row-flex flex-wrap gap-2">

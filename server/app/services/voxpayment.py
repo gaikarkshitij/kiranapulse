@@ -11,12 +11,12 @@ from typing import Any
 
 import httpx
 
-from ..models import PhonePeConfigUpdateRequest, PhonePeInitRequest
+from ..models import VoxPaymentConfigUpdateRequest, VoxPaymentInitRequest
 from . import billing
 
-PHONEPE_UAT_BASE = "https://mercury-uat.phonepe.com/enterprise-sandbox"
-PHONEPE_LIVE_BASE = "https://mercury-t2.phonepe.com"
-SANDBOX_DEFAULT_SALT = "kp-sandbox-salt-key-phonepe-offline-v1"
+VOXPAYMENT_UAT_BASE = "https://sandbox.voxpayment.in/api"
+VOXPAYMENT_LIVE_BASE = "https://api.voxpayment.in"
+SANDBOX_DEFAULT_SALT = "kp-sandbox-salt-key-voxpayment-offline-v1"
 
 
 def _now() -> str:
@@ -25,7 +25,7 @@ def _now() -> str:
 
 def compute_x_verify(base64_payload: str, api_path: str, salt_key: str, salt_index: int = 1) -> str:
     """
-    PhonePe Offline Partner API X-VERIFY header:
+    VoxPayment Offline Partner API X-VERIFY header:
       SHA256(base64_payload + api_path + salt_key) + "###" + salt_index
     For GET status calls, base64_payload is "".
     """
@@ -35,7 +35,7 @@ def compute_x_verify(base64_payload: str, api_path: str, salt_key: str, salt_ind
 
 
 def compute_callback_x_verify(base64_response: str, salt_key: str, salt_index: int = 1) -> str:
-    """PhonePe S2S Callback X-VERIFY: SHA256(base64_response + salt_key) + '###' + salt_index."""
+    """VoxPayment S2S Callback X-VERIFY: SHA256(base64_response + salt_key) + '###' + salt_index."""
     raw = f"{base64_response}{salt_key}".encode("utf-8")
     return f"{hashlib.sha256(raw).hexdigest()}###{int(salt_index)}"
 
@@ -60,11 +60,11 @@ def _mask_secret(secret: str) -> str:
 
 
 def _ensure_config_row(conn: sqlite3.Connection) -> dict[str, Any]:
-    conn.execute("INSERT OR IGNORE INTO phonepe_config (id) VALUES (1)")
-    return dict(conn.execute("SELECT * FROM phonepe_config WHERE id = 1").fetchone())
+    conn.execute("INSERT OR IGNORE INTO voxpayment_config (id) VALUES (1)")
+    return dict(conn.execute("SELECT * FROM voxpayment_config WHERE id = 1").fetchone())
 
 
-def get_public_phonepe_config(conn: sqlite3.Connection) -> dict[str, Any]:
+def get_public_voxpayment_config(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg = _ensure_config_row(conn)
     salt_raw = cfg.pop("salt_key", "") or ""
     store = conn.execute("SELECT name, upi_vpa FROM store WHERE id = 1").fetchone()
@@ -75,7 +75,7 @@ def get_public_phonepe_config(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg["enable_edc"] = bool(cfg["enable_edc"])
     cfg["enable_paylink"] = bool(cfg["enable_paylink"])
     cfg["enable_static_qr"] = bool(cfg["enable_static_qr"])
-    cfg["default_callback_path"] = "/api/v1/payments/phonepe/callback"
+    cfg["default_callback_path"] = "/api/v1/payments/voxpayment/callback"
     cfg["effective_merchant_id"] = cfg["merchant_id"] or "MERCHANTUAT"
     cfg["effective_store_id"] = cfg["store_id"] or "KP_STORE_01"
     cfg["effective_terminal_id"] = cfg["terminal_id"] or "KP_DQR_TERM_01"
@@ -85,9 +85,9 @@ def get_public_phonepe_config(conn: sqlite3.Connection) -> dict[str, Any]:
     return cfg
 
 
-def update_phonepe_config(
+def update_voxpayment_config(
     conn: sqlite3.Connection,
-    req: PhonePeConfigUpdateRequest,
+    req: VoxPaymentConfigUpdateRequest,
     by_user_id: int,
 ) -> dict[str, Any]:
     _ensure_config_row(conn)
@@ -113,12 +113,12 @@ def update_phonepe_config(
     if updates:
         updates["updated_at"] = now
         cols = ", ".join(f"{k} = ?" for k in updates)
-        conn.execute(f"UPDATE phonepe_config SET {cols} WHERE id = 1", [*updates.values()])
+        conn.execute(f"UPDATE voxpayment_config SET {cols} WHERE id = 1", [*updates.values()])
         conn.execute(
-            "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('phonepe_config', '1', 'update', ?, ?, ?)",
+            "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('voxpayment_config', '1', 'update', ?, ?, ?)",
             (json.dumps(audit_safe), now, by_user_id),
         )
-    return get_public_phonepe_config(conn)
+    return get_public_voxpayment_config(conn)
 
 
 def _new_txn_id(prefix: str = "KPP") -> str:
@@ -132,29 +132,29 @@ def _encode_b64_json(payload: dict[str, Any]) -> str:
 
 
 def _live_base_url(mode: str) -> str:
-    return PHONEPE_LIVE_BASE if mode == "phonepe_live" else PHONEPE_UAT_BASE
+    return VOXPAYMENT_LIVE_BASE if mode == "voxpayment_live" else VOXPAYMENT_UAT_BASE
 
 
-def init_phonepe_payment(
+def init_voxpayment_payment(
     conn: sqlite3.Connection,
-    req: PhonePeInitRequest,
+    req: VoxPaymentInitRequest,
     by_user_id: int,
 ) -> dict[str, Any]:
     """
-    Initiate a PhonePe Offline Partner payment across any of the 5 in-store solutions:
+    Initiate a VoxPayment Offline Partner payment across any of the 5 in-store solutions:
       - DQR: On-screen Dynamic QR (/v3/qr/init)
-      - DQR_DEVICE: Push to PhonePe DQR Standee / SmartPod (/v1/payment/init, solutionType=DQR_DEVICE)
-      - EDC: Push to Integrated PhonePe EDC Card+UPI terminal (/v1/payment/init, solutionType=EDC)
+      - DQR_DEVICE: Push to VoxPayment DQR Standee / SmartPod (/v1/payment/init, solutionType=DQR_DEVICE)
+      - EDC: Push to Integrated VoxPayment EDC Card+UPI terminal (/v1/payment/init, solutionType=EDC)
       - PAYLINK: SMS/WhatsApp Payment Link (/v3/paylink/init)
       - STATIC_QR: Pull/link Integrated Static QR standee payment
-    Runs in built-in Sandbox Simulator mode unless `phonepe_uat` or `phonepe_live` with credentials is active.
+    Runs in built-in Sandbox Simulator mode unless `voxpayment_uat` or `voxpayment_live` with credentials is active.
     """
     cfg = _ensure_config_row(conn)
     store = dict(conn.execute("SELECT name, upi_vpa FROM store WHERE id = 1").fetchone())
 
     mode = cfg["mode"]
-    is_remote = mode in ("phonepe_uat", "phonepe_live") and bool((cfg["merchant_id"] or "").strip()) and bool((cfg["salt_key"] or "").strip())
-    env_label = "live" if (is_remote and mode == "phonepe_live") else ("uat" if is_remote else "sandbox")
+    is_remote = mode in ("voxpayment_uat", "voxpayment_live") and bool((cfg["merchant_id"] or "").strip()) and bool((cfg["salt_key"] or "").strip())
+    env_label = "live" if (is_remote and mode == "voxpayment_live") else ("uat" if is_remote else "sandbox")
 
     merchant_id = (cfg["merchant_id"] or "").strip() or "MERCHANTUAT"
     salt_key = (cfg["salt_key"] or "").strip() or SANDBOX_DEFAULT_SALT
@@ -174,7 +174,7 @@ def init_phonepe_payment(
     now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     expires_at = (now_dt + timedelta(seconds=expires_in)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # Build exact PhonePe Offline Partner API request payload + endpoint path
+    # Build exact VoxPayment Offline Partner API request payload + endpoint path
     if req.solution_type == "DQR":
         api_path = "/v3/qr/init"
         pp_payload: dict[str, Any] = {
@@ -258,21 +258,21 @@ def init_phonepe_payment(
                 r = client.post(url, json={"request": b64_req}, headers=headers)
                 raw_resp = r.json() if r.content else {"http_status": r.status_code}
             if not raw_resp.get("success"):
-                raise ValueError(raw_resp.get("message") or f"PhonePe API error ({raw_resp.get('code', r.status_code)})")
+                raise ValueError(raw_resp.get("message") or f"VoxPayment API error ({raw_resp.get('code', r.status_code)})")
             data = raw_resp.get("data") or {}
             qr_intent = data.get("qrString") or data.get("upiIntent") or data.get("intent") or ""
             pay_link = data.get("payLink") or ""
         except httpx.HTTPError as exc:
-            raise ValueError(f"Could not reach PhonePe {env_label.upper()} API: {exc}") from exc
+            raise ValueError(f"Could not reach VoxPayment {env_label.upper()} API: {exc}") from exc
     else:
-        # Built-in PhonePe Offline Partner Simulator (exact API response shape)
+        # Built-in VoxPayment Offline Partner Simulator (exact API response shape)
         vpa = store.get("upi_vpa") or f"{merchant_id.lower()}@ybl"
         if req.solution_type in ("DQR", "DQR_DEVICE", "STATIC_QR"):
             qr_intent = billing.build_upi_uri(
                 vpa,
                 store.get("name") or "KiranaPulse Store",
                 req.amount_paise,
-                f"PhonePe {order_id}",
+                f"VoxPayment {order_id}",
                 tr_ref=txn_id,
                 mc="5411",
             )
@@ -285,11 +285,11 @@ def init_phonepe_payment(
                 tr_ref=txn_id,
                 mc="5411",
             )
-            pay_link = f"https://phon.pe/sandbox/{txn_id[-8:].lower()}"
+            pay_link = f"https://voxpay.in/sandbox/{txn_id[-8:].lower()}"
         raw_resp = {
             "success": True,
             "code": "SUCCESS",
-            "message": f"PhonePe Sandbox {req.solution_type} initiated",
+            "message": f"VoxPayment Sandbox {req.solution_type} initiated",
             "api_path": api_path,
             "x_verify_preview": x_verify[:18] + "…###" + str(salt_index),
             "data": {
@@ -306,7 +306,7 @@ def init_phonepe_payment(
 
     conn.execute(
         """
-        INSERT INTO phonepe_transactions (
+        INSERT INTO voxpayment_transactions (
             transaction_id, merchant_order_id, bill_id, household_id, solution_type,
             amount_paise, status, qr_intent, pay_link, mobile_number,
             terminal_id, store_id, expires_at, environment, raw_response_json,
@@ -334,16 +334,16 @@ def init_phonepe_payment(
         ),
     )
 
-    out = get_phonepe_transaction(conn, txn_id)
+    out = get_voxpayment_transaction(conn, txn_id)
     if qr_intent:
         out["qr_svg"] = billing.build_upi_qr_svg(qr_intent)
     return out
 
 
-def get_phonepe_transaction(conn: sqlite3.Connection, transaction_id: str) -> dict[str, Any]:
-    row = conn.execute("SELECT * FROM phonepe_transactions WHERE transaction_id = ?", (transaction_id,)).fetchone()
+def get_voxpayment_transaction(conn: sqlite3.Connection, transaction_id: str) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM voxpayment_transactions WHERE transaction_id = ?", (transaction_id,)).fetchone()
     if not row:
-        raise ValueError(f"PhonePe transaction {transaction_id} not found.")
+        raise ValueError(f"VoxPayment transaction {transaction_id} not found.")
     item = dict(row)
     try:
         item["raw_response"] = json.loads(item.pop("raw_response_json", "{}") or "{}")
@@ -352,8 +352,8 @@ def get_phonepe_transaction(conn: sqlite3.Connection, transaction_id: str) -> di
     return item
 
 
-def check_phonepe_status(conn: sqlite3.Connection, transaction_id: str) -> dict[str, Any]:
-    txn = get_phonepe_transaction(conn, transaction_id)
+def check_voxpayment_status(conn: sqlite3.Connection, transaction_id: str) -> dict[str, Any]:
+    txn = get_voxpayment_transaction(conn, transaction_id)
     if txn["status"] != "PAYMENT_PENDING":
         return txn
 
@@ -363,10 +363,10 @@ def check_phonepe_status(conn: sqlite3.Connection, transaction_id: str) -> dict[
         if datetime.now(timezone.utc) > exp_dt:
             now = _now()
             conn.execute(
-                "UPDATE phonepe_transactions SET status = 'REQUEST_EXPIRED', updated_at = ? WHERE transaction_id = ?",
+                "UPDATE voxpayment_transactions SET status = 'REQUEST_EXPIRED', updated_at = ? WHERE transaction_id = ?",
                 (now, transaction_id),
             )
-            return get_phonepe_transaction(conn, transaction_id)
+            return get_voxpayment_transaction(conn, transaction_id)
 
     cfg = _ensure_config_row(conn)
     if txn["environment"] in ("uat", "live") and cfg["merchant_id"] and cfg["salt_key"]:
@@ -383,7 +383,7 @@ def check_phonepe_status(conn: sqlite3.Connection, transaction_id: str) -> dict[
             data = payload.get("data") or {}
             if code in ("PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_ERROR", "REQUEST_EXPIRED"):
                 mapped = "PAYMENT_FAILED" if code == "PAYMENT_ERROR" else code
-                _apply_phonepe_status_update(
+                _apply_voxpayment_status_update(
                     conn,
                     transaction_id=transaction_id,
                     status=mapped,
@@ -394,10 +394,10 @@ def check_phonepe_status(conn: sqlite3.Connection, transaction_id: str) -> dict[
                 )
         except Exception:
             pass
-    return get_phonepe_transaction(conn, transaction_id)
+    return get_voxpayment_transaction(conn, transaction_id)
 
 
-def _apply_phonepe_status_update(
+def _apply_voxpayment_status_update(
     conn: sqlite3.Connection,
     *,
     transaction_id: str,
@@ -410,7 +410,7 @@ def _apply_phonepe_status_update(
     now = _now()
     conn.execute(
         """
-        UPDATE phonepe_transactions
+        UPDATE voxpayment_transactions
         SET status = ?,
             provider_reference_id = CASE WHEN ? != '' THEN ? ELSE provider_reference_id END,
             utr = CASE WHEN ? != '' THEN ? ELSE utr END,
@@ -421,7 +421,7 @@ def _apply_phonepe_status_update(
         """,
         (status, provider_ref, provider_ref, utr, utr, instrument, instrument, json.dumps(raw_payload), now, transaction_id),
     )
-    txn = get_phonepe_transaction(conn, transaction_id)
+    txn = get_voxpayment_transaction(conn, transaction_id)
     # If already linked to a bill and payment succeeded, auto-reconcile the bill's UPI payment!
     if status == "PAYMENT_SUCCESS" and txn.get("bill_id"):
         conn.execute(
@@ -434,7 +434,7 @@ def _apply_phonepe_status_update(
                 reconciled_note = ?
             WHERE bill_id = ? AND mode = 'upi'
             """,
-            (utr, utr, transaction_id, now, f"PhonePe S2S verified ({txn['solution_type']})", txn["bill_id"]),
+            (utr, utr, transaction_id, now, f"VoxPayment S2S verified ({txn['solution_type']})", txn["bill_id"]),
         )
     return txn
 
@@ -444,11 +444,11 @@ def process_s2s_callback(
     base64_response: str,
     x_verify_header: str,
 ) -> dict[str, Any]:
-    """Verify PhonePe Base64 S2S callback checksum (X-VERIFY) and update transaction status."""
+    """Verify VoxPayment Base64 S2S callback checksum (X-VERIFY) and update transaction status."""
     cfg = _ensure_config_row(conn)
     salt_key = (cfg["salt_key"] or "").strip() or SANDBOX_DEFAULT_SALT
     if not verify_callback_x_verify(base64_response, x_verify_header, salt_key):
-        raise PermissionError("Invalid PhonePe X-VERIFY callback signature.")
+        raise PermissionError("Invalid VoxPayment X-VERIFY callback signature.")
     try:
         decoded = json.loads(base64.b64decode(base64_response).decode("utf-8"))
     except Exception as exc:
@@ -467,7 +467,7 @@ def process_s2s_callback(
     provider_ref = str(data.get("providerReferenceId") or "")
     utr = str(data.get("utr") or provider_ref)
     instrument = str(data.get("paymentInstrument") or "UPI")
-    return _apply_phonepe_status_update(
+    return _apply_voxpayment_status_update(
         conn,
         transaction_id=txn_id,
         status=mapped_status,
@@ -488,7 +488,7 @@ def simulate_sandbox_callback(
     Exercise the REAL Base64 + SHA-256 X-VERIFY S2S callback pipeline for Sandbox testing
     so KiranaPulse demo users can experience instant auto-confirmation end-to-end.
     """
-    txn = get_phonepe_transaction(conn, transaction_id)
+    txn = get_voxpayment_transaction(conn, transaction_id)
     if txn["environment"] != "sandbox":
         raise PermissionError("Simulation is only allowed on Sandbox transactions.")
     cfg = _ensure_config_row(conn)
@@ -500,7 +500,7 @@ def simulate_sandbox_callback(
     cb_payload = {
         "success": outcome == "PAYMENT_SUCCESS",
         "code": outcome,
-        "message": "Simulated PhonePe Offline S2S callback",
+        "message": "Simulated VoxPayment Offline S2S callback",
         "data": {
             "merchantId": cfg["merchant_id"] or "MERCHANTUAT",
             "transactionId": transaction_id,
@@ -516,28 +516,28 @@ def simulate_sandbox_callback(
     return process_s2s_callback(conn, b64, sig)
 
 
-def cancel_phonepe_transaction(conn: sqlite3.Connection, transaction_id: str) -> dict[str, Any]:
-    txn = get_phonepe_transaction(conn, transaction_id)
+def cancel_voxpayment_transaction(conn: sqlite3.Connection, transaction_id: str) -> dict[str, Any]:
+    txn = get_voxpayment_transaction(conn, transaction_id)
     if txn["status"] != "PAYMENT_PENDING":
         return txn
     now = _now()
     conn.execute(
-        "UPDATE phonepe_transactions SET status = 'CANCELLED', updated_at = ? WHERE transaction_id = ?",
+        "UPDATE voxpayment_transactions SET status = 'CANCELLED', updated_at = ? WHERE transaction_id = ?",
         (now, transaction_id),
     )
-    return get_phonepe_transaction(conn, transaction_id)
+    return get_voxpayment_transaction(conn, transaction_id)
 
 
-def refund_phonepe_transaction(
+def refund_voxpayment_transaction(
     conn: sqlite3.Connection,
     transaction_id: str,
     amount_paise: int | None,
     reason: str,
     by_user_id: int,
 ) -> dict[str, Any]:
-    txn = get_phonepe_transaction(conn, transaction_id)
+    txn = get_voxpayment_transaction(conn, transaction_id)
     if txn["status"] != "PAYMENT_SUCCESS":
-        raise ValueError("Only successful PhonePe transactions can be refunded.")
+        raise ValueError("Only successful VoxPayment transactions can be refunded.")
     refund_amt = int(amount_paise or txn["amount_paise"])
     if refund_amt > int(txn["amount_paise"]):
         raise ValueError("Refund amount cannot exceed original transaction amount.")
@@ -565,17 +565,17 @@ def refund_phonepe_transaction(
             )
             resp_json = r.json() if r.content else {}
         if not resp_json.get("success"):
-            raise ValueError(resp_json.get("message") or "PhonePe refund API failed.")
+            raise ValueError(resp_json.get("message") or "VoxPayment refund API failed.")
 
     conn.execute(
-        "UPDATE phonepe_transactions SET status = 'REFUNDED', updated_at = ? WHERE transaction_id = ?",
+        "UPDATE voxpayment_transactions SET status = 'REFUNDED', updated_at = ? WHERE transaction_id = ?",
         (now, transaction_id),
     )
     conn.execute(
-        "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('phonepe_txn', ?, 'refund', ?, ?, ?)",
+        "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('voxpayment_txn', ?, 'refund', ?, ?, ?)",
         (transaction_id, json.dumps({"refund_txn_id": refund_txn_id, "amount_paise": refund_amt, "reason": reason}), now, by_user_id),
     )
-    out = get_phonepe_transaction(conn, transaction_id)
+    out = get_voxpayment_transaction(conn, transaction_id)
     out["refund_transaction_id"] = refund_txn_id
     out["refunded_amount_paise"] = refund_amt
     return out
@@ -588,13 +588,13 @@ def tag_static_qr_to_bill(
     by_user_id: int,
 ) -> dict[str, Any]:
     """Integrated Static QR Metadata tagging: link an incoming Static QR payment to a KiranaPulse bill."""
-    txn = get_phonepe_transaction(conn, transaction_id)
+    txn = get_voxpayment_transaction(conn, transaction_id)
     bill = conn.execute("SELECT id, bill_no FROM bills WHERE id = ?", (bill_id,)).fetchone()
     if not bill:
         raise ValueError(f"Bill #{bill_id} not found.")
     now = _now()
     conn.execute(
-        "UPDATE phonepe_transactions SET bill_id = ?, updated_at = ? WHERE transaction_id = ?",
+        "UPDATE voxpayment_transactions SET bill_id = ?, updated_at = ? WHERE transaction_id = ?",
         (bill_id, now, transaction_id),
     )
     if txn["status"] == "PAYMENT_SUCCESS":
@@ -602,23 +602,23 @@ def tag_static_qr_to_bill(
             """
             UPDATE payments
             SET upi_ref = ?, utr = CASE WHEN ? != '' THEN ? ELSE utr END,
-                reconciled = 1, reconciled_at = ?, reconciled_note = 'PhonePe Static QR tagged'
+                reconciled = 1, reconciled_at = ?, reconciled_note = 'VoxPayment Static QR tagged'
             WHERE bill_id = ? AND mode = 'upi'
             """,
             (transaction_id, txn["utr"], txn["utr"], now, bill_id),
         )
     conn.execute(
-        "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('phonepe_txn', ?, 'tag_bill', ?, ?, ?)",
+        "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('voxpayment_txn', ?, 'tag_bill', ?, ?, ?)",
         (transaction_id, json.dumps({"bill_id": bill_id, "bill_no": bill["bill_no"]}), now, by_user_id),
     )
-    return get_phonepe_transaction(conn, transaction_id)
+    return get_voxpayment_transaction(conn, transaction_id)
 
 
-def list_phonepe_transactions(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
+def list_voxpayment_transactions(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
     rows = conn.execute(
         """
         SELECT t.*, b.bill_no
-        FROM phonepe_transactions t
+        FROM voxpayment_transactions t
         LEFT JOIN bills b ON b.id = t.bill_id
         ORDER BY t.id DESC
         LIMIT ?

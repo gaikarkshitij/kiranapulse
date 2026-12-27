@@ -5,7 +5,7 @@ import json
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
-from app.services import phonepe_offline
+from app.services import voxpayment
 
 
 def test_tally_consolidated_vouchers_ledger_mapping_and_json_export(client, isolated_env):
@@ -109,12 +109,12 @@ def test_tally_consolidated_vouchers_ledger_mapping_and_json_export(client, isol
     assert any(m["metadata"]["type"] == "Ledger" for m in jj["tallymessage"])
 
 
-def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
-    # 1. Configure PhonePe Offline Partner (owner-only) & ensure salt_key is masked
+def test_voxpayment_partner_suite_and_s2s_callback(client, isolated_env):
+    # 1. Configure VoxPayment Offline Partner (owner-only) & ensure salt_key is masked
     cfg_upd = client.patch(
-        "/api/v1/phonepe/config",
+        "/api/v1/voxpayment/config",
         json={
-            "mode": "phonepe_sandbox",
+            "mode": "voxpayment_sandbox",
             "merchant_id": "KPMERCHANT01",
             "salt_key": "super-secret-salt-9876",
             "salt_index": 2,
@@ -127,14 +127,14 @@ def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
     )
     assert cfg_upd.status_code == 200
     cfg = cfg_upd.json()["config"]
-    assert cfg["mode"] == "phonepe_sandbox"
+    assert cfg["mode"] == "voxpayment_sandbox"
     assert cfg["salt_key_configured"] is True
     assert cfg["salt_key_masked"] == "••••••9876"
     assert "salt_key" not in cfg
 
     # 2. Init all 4 counter solutions: DQR, DQR_DEVICE, EDC, PAYLINK
     dqr = client.post(
-        "/api/v1/phonepe/init",
+        "/api/v1/voxpayment/init",
         json={"solution_type": "DQR", "amount_paise": 25000, "note": "Counter Bill"},
     )
     assert dqr.status_code == 200
@@ -144,29 +144,29 @@ def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
     assert "upi://pay?" in dqr_j["qr_intent"]
 
     edc = client.post(
-        "/api/v1/phonepe/init",
+        "/api/v1/voxpayment/init",
         json={"solution_type": "EDC", "amount_paise": 48000, "payment_modes": ["CARD", "DQR"]},
     )
     assert edc.status_code == 200 and edc.json()["terminal_id"] == "MST_EDC_01"
 
     paylink = client.post(
-        "/api/v1/phonepe/init",
+        "/api/v1/voxpayment/init",
         json={"solution_type": "PAYLINK", "amount_paise": 15000, "mobile_number": "9829011223"},
     )
-    assert paylink.status_code == 200 and paylink.json()["pay_link"].startswith("https://phon.pe/")
+    assert paylink.status_code == 200 and paylink.json()["pay_link"].startswith("https://voxpay.in/")
 
     # 3. Verify S2S callback rejects bad X-VERIFY with 401
     fake_b64 = base64.b64encode(json.dumps({"code": "PAYMENT_SUCCESS", "data": {"transactionId": dqr_j["transaction_id"]}}).encode()).decode()
     bad_cb = client.post(
-        "/api/v1/payments/phonepe/callback",
+        "/api/v1/payments/voxpayment/callback",
         json={"response": fake_b64},
         headers={"X-VERIFY": "deadbeef###2"},
     )
     assert bad_cb.status_code == 401
 
-    # 4. Simulate PhonePe Sandbox S2S callback (exercises real SHA-256 X-VERIFY verifier!)
+    # 4. Simulate VoxPayment Sandbox S2S callback (exercises real SHA-256 X-VERIFY verifier!)
     sim = client.post(
-        f"/api/v1/phonepe/simulate/{dqr_j['transaction_id']}",
+        f"/api/v1/voxpayment/simulate/{dqr_j['transaction_id']}",
         json={"outcome": "PAYMENT_SUCCESS", "instrument": "UPI"},
     )
     assert sim.status_code == 200
@@ -176,7 +176,7 @@ def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
     assert sim_j["provider_reference_id"].startswith("T")
 
     # Polling status returns PAYMENT_SUCCESS with UTR
-    st = client.get(f"/api/v1/phonepe/status/{dqr_j['transaction_id']}")
+    st = client.get(f"/api/v1/voxpayment/status/{dqr_j['transaction_id']}")
     assert st.status_code == 200 and st.json()["status"] == "PAYMENT_SUCCESS"
 
     # 5. Tag Static/DQR transaction to a bill & verify auto-reconcile
@@ -190,7 +190,7 @@ def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
         },
     ).json()
     tag = client.post(
-        "/api/v1/phonepe/static-qr/tag",
+        "/api/v1/voxpayment/static-qr/tag",
         json={"transaction_id": dqr_j["transaction_id"], "bill_id": bill["id"]},
     )
     assert tag.status_code == 200
@@ -200,7 +200,7 @@ def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
 
     # 6. Refund flow (owner-only)
     ref = client.post(
-        "/api/v1/phonepe/refund",
+        "/api/v1/voxpayment/refund",
         json={"transaction_id": dqr_j["transaction_id"], "amount_paise": 25000, "reason": "Returned"},
         headers={"X-User-Id": "1"},
     )
@@ -208,6 +208,6 @@ def test_phonepe_offline_partner_suite_and_s2s_callback(client, isolated_env):
     assert ref.json()["status"] == "REFUNDED"
     assert ref.json()["refund_transaction_id"].startswith("KPR")
 
-    # 7. Verify checksum formula directly against PhonePe spec
-    sig = phonepe_offline.compute_x_verify("abc", "/v3/qr/init", "salt123", 1)
+    # 7. Verify checksum formula directly against VoxPayment spec
+    sig = voxpayment.compute_x_verify("abc", "/v3/qr/init", "salt123", 1)
     assert sig.endswith("###1") and len(sig.split("###")[0]) == 64
