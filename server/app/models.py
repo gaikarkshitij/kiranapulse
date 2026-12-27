@@ -67,9 +67,25 @@ class CreateBillRequest(BaseModel):
     cash_paise: int = Field(default=0, ge=0)
     upi_paise: int = Field(default=0, ge=0)
     udhaar_paise: int = Field(default=0, ge=0)
+    upi_ref: str | None = Field(default=None, max_length=40)
+    upi_utr: str | None = Field(default=None, max_length=40)
     owner_override_pin: str | None = None
     source_nudge_id: int | None = None
     parked_bill_id: int | None = None
+
+
+class UpiPaymentUpdateRequest(BaseModel):
+    utr: str = Field(default="", max_length=40)
+    upi_ref: str | None = Field(default=None, max_length=40)
+    reconciled: bool | None = None
+    note: str = Field(default="", max_length=200)
+
+
+class UpiManualMatchRequest(BaseModel):
+    payment_id: int
+    utr: str = Field(default="", max_length=40)
+    reconciled: bool = True
+    note: str = Field(default="", max_length=200)
 
 
 class ParkBillRequest(BaseModel):

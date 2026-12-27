@@ -23,15 +23,36 @@ def list_staple_groups(conn: sqlite3.Connection = Depends(get_db)):
     return {"staple_groups": [dict(r) for r in rows]}
 
 
+@router.get("/tax-rates")
+def list_tax_rates(conn: sqlite3.Connection = Depends(get_db)):
+    rows = conn.execute(
+        """
+        SELECT hsn, rate_bp, cess_bp, effective_from, description
+        FROM tax_rates
+        WHERE effective_to IS NULL
+        ORDER BY rate_bp ASC, hsn ASC
+        """
+    ).fetchall()
+    return {"tax_rates": [dict(r) for r in rows]}
+
+
 @router.get("/products")
 def list_products(
     q: str = "",
-    limit: int = 50,
+    limit: int = 100,
     staple_only: bool = False,
     low_stock_only: bool = False,
+    is_loose: bool | None = None,
     conn: sqlite3.Connection = Depends(get_db),
 ):
-    items = search.search_products(conn, query=q, limit=limit, staple_only=staple_only, low_stock_only=low_stock_only)
+    items = search.search_products(
+        conn,
+        query=q,
+        limit=limit,
+        staple_only=staple_only,
+        low_stock_only=low_stock_only,
+        is_loose=is_loose,
+    )
     return {"products": items, "count": len(items)}
 
 

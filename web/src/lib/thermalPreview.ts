@@ -7,7 +7,9 @@ export function drawThermalReceiptCanvas(canvas: HTMLCanvasElement, bill: any, w
 
   const lines: { text: string; font: string; center?: boolean; bold?: boolean }[] = [];
   const store = bill.store || {};
+  const docTitle = bill.document_title || (bill.tax_mode === 'regular' && Number(bill.tax_paise || 0) > 0 ? 'TAX INVOICE' : 'BILL OF SUPPLY');
 
+  lines.push({ text: docTitle, font: 'bold 12px "JetBrains Mono", monospace', center: true });
   lines.push({ text: store.name || 'KiranaPulse Store', font: 'bold 17px "Plus Jakarta Sans", sans-serif', center: true });
   lines.push({ text: store.address || '', font: '11px "Plus Jakarta Sans", sans-serif', center: true });
   lines.push({
@@ -15,6 +17,13 @@ export function drawThermalReceiptCanvas(canvas: HTMLCanvasElement, bill: any, w
     font: '11px "JetBrains Mono", monospace',
     center: true,
   });
+  if (bill.tax_mode === 'composition') {
+    lines.push({
+      text: 'Composition taxable person — not eligible to collect tax',
+      font: '10px "Plus Jakarta Sans", sans-serif',
+      center: true,
+    });
+  }
   lines.push({ text: '--------------------------------------------', font: '11px "JetBrains Mono", monospace' });
   lines.push({
     text: `Bill: ${bill.bill_no}   ${String(bill.created_at || '').slice(0, 16).replace('T', ' ')}`,
@@ -55,6 +64,11 @@ export function drawThermalReceiptCanvas(canvas: HTMLCanvasElement, bill: any, w
     text: `Cash ${formatINR(bill.cash_paise)} | UPI ${formatINR(bill.upi_paise)} | Udhaar ${formatINR(bill.udhaar_paise)}`,
     font: '11px "JetBrains Mono", monospace',
   });
+  if (bill.upi_utr) {
+    lines.push({ text: `UPI UTR: ${bill.upi_utr}`, font: '11px "JetBrains Mono", monospace' });
+  } else if (bill.upi_ref && Number(bill.upi_paise || 0) > 0) {
+    lines.push({ text: `UPI Ref: ${bill.upi_ref}`, font: '11px "JetBrains Mono", monospace' });
+  }
   lines.push({ text: 'धन्यवाद! फिर पधारें • Thank You!', font: '600 12px "Noto Sans Devanagari", sans-serif', center: true });
 
   const totalHeight = 36 + lines.length * 20;

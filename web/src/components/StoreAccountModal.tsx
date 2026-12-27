@@ -413,7 +413,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="row-flex" style={{ gap: 6, flexWrap: 'wrap' }}>
                     <strong>Sharma Kirana &amp; General Store (Demo)</strong>
-                    <span className="badge">46 SKUs · 30 Households · 150-Day Holdout Lab</span>
+                    <span className="badge">53 SKUs · 30 Households · 150-Day Holdout Lab</span>
                     {!activeStoreId && (
                       <span className="badge badge-green">
                         <Check size={11} /> Active
@@ -642,7 +642,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
             <Switch
               size="md"
               color="#175CD3"
-              label="Pre-load 46 Indian Kirana Starter SKUs"
+              label="Pre-load 53 Indian Kirana Starter SKUs (loose 0% & packed 5%/18%/40%)"
               description="Adds common Atta, Sugar, Dal, Rice, Oil & FMCG items with GST 2.0 HSN slabs (starts with 0 bills & 0 customers)."
               checked={seedSampleCatalog}
               onChange={(checked) => setSeedSampleCatalog(checked)}

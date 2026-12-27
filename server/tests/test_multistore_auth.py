@@ -85,10 +85,10 @@ def test_multistore_tenant_isolation_and_auth(client, monkeypatch):
         "Authorization": "Bearer tok-alice",
     }
 
-    # Verify Alice has 46 starter products and 0 demo households/bills
+    # Verify Alice has 53 starter products and 0 demo households/bills
     prods = client.get("/api/v1/products", headers=alice_headers)
     assert prods.status_code == 200
-    assert len(prods.json()["products"]) == 46
+    assert len(prods.json()["products"]) == 53
 
     households = client.get("/api/v1/households", headers=alice_headers)
     assert households.status_code == 200
@@ -141,9 +141,9 @@ def test_multistore_tenant_isolation_and_auth(client, monkeypatch):
     bob_hh = client.get("/api/v1/households", headers=bob_headers)
     assert len(bob_hh.json()["households"]) == 0
 
-    # Alice's store still has her household & 46 products untouched
+    # Alice's store still has her household & 53 products untouched
     assert len(client.get("/api/v1/households", headers=alice_headers).json()["households"]) == 1
-    assert len(client.get("/api/v1/products", headers=alice_headers).json()["products"]) == 46
+    assert len(client.get("/api/v1/products", headers=alice_headers).json()["products"]) == 53
 
     # 7. Demo reset is blocked on custom stores
     reset_custom = client.post("/api/v1/demo/reset", headers=alice_headers)

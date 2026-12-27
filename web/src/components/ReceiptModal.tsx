@@ -48,13 +48,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   }, [bill, format]);
 
   const store = bill?.store || {};
-  const isTaxInvoice = Boolean(bill && bill.tax_mode === 'regular' && Number(bill.tax_paise || 0) > 0);
+  const docTitle =
+    bill?.document_title ||
+    (bill && bill.tax_mode === 'regular' && Number(bill.tax_paise || 0) > 0 ? 'TAX INVOICE' : 'BILL OF SUPPLY');
+  const docSubtitle = bill?.document_subtitle || '';
 
   function buildReceiptText(): string {
     if (!bill) return '';
     if (bill.whatsapp_text) return bill.whatsapp_text;
     const lines = [
-      `*${store.name || 'KiranaPulse Store'}*`,
+      `*${docTitle}* — *${store.name || 'KiranaPulse Store'}*`,
       `Bill No: ${bill.bill_no}`,
       `Total: ${formatINR(bill.total_paise, true)}`,
     ];
@@ -103,11 +106,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="modal-header no-print">
             <div>
               <h3>
-                {isTaxInvoice ? 'GST Tax Invoice' : 'Bill of Supply / Receipt'} ·{' '}
+                {docTitle} ·{' '}
                 <span className="mono text-[#175CD3]">{bill.bill_no}</span>
               </h3>
               <div className="text-xs text-slate-500">
-                Thermal raster bitmap (Devanagari/Hindi safe) + printable A4 GST invoice + WhatsApp share
+                {docSubtitle || 'Thermal raster bitmap (Devanagari/Hindi safe) + printable A4 GST invoice + WhatsApp share'}
               </div>
             </div>
             <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Close receipt modal">
@@ -225,12 +228,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         ) : (
           <div className="max-h-[480px] overflow-y-auto rounded-xl border border-slate-300 bg-white p-6 text-sm text-slate-900 shadow-sm">
-            {/* Standard Indian A4 GST Tax Invoice / Bill of Supply */}
+            {/* Standard Indian A4 GST Tax Invoice / Bill of Supply / Invoice-cum-Bill of Supply */}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
               <div>
                 <div className="text-xs font-extrabold tracking-widest text-[#D92D20] uppercase">
-                  {isTaxInvoice ? 'TAX INVOICE' : 'BILL OF SUPPLY / RETAIL MEMO'}
+                  {docTitle}
                 </div>
+                {docSubtitle && (
+                  <div className="text-[11px] font-medium text-slate-500">{docSubtitle}</div>
+                )}
                 <h2 className="mt-0.5 text-xl font-extrabold text-slate-900">{store.name || 'KiranaPulse Store'}</h2>
                 <div className="mt-0.5 text-xs text-slate-600">{store.address}</div>
                 <div className="mono mt-0.5 text-xs text-slate-700">
@@ -267,6 +273,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <div className="mt-0.5 font-semibold text-slate-800">
                   Cash {formatINR(bill.cash_paise)} · UPI {formatINR(bill.upi_paise)} · Udhaar {formatINR(bill.udhaar_paise)}
                 </div>
+                {Number(bill.upi_paise || 0) > 0 && (
+                  <div className="mono mt-0.5 text-[11px] text-[#175CD3]">
+                    {bill.upi_utr ? `UTR: ${bill.upi_utr}` : bill.upi_ref ? `UPI Ref: ${bill.upi_ref}` : ''}
+                    {bill.upi_reconciled ? ' · Matched' : ' · Pending day-end check'}
+                  </div>
+                )}
                 <div className="mt-0.5 text-[11px] uppercase">
                   Status: <strong>{String(bill.status || 'completed').replace('_', ' ')}</strong>
                 </div>

@@ -256,10 +256,29 @@ def settle_udhaar(household_id: int, req: UdhaarSettleRequest, conn: sqlite3.Con
     if not bal_row:
         raise HTTPException(status_code=404, detail="Household not found.")
     now = _now()
-    ref = f"UPI-{req.reference}" if req.mode == "upi" else (req.reference or "CASH-SETTLE")
+    clean_ref_in = (req.reference or "").strip()[:40]
+    ref = f"UPI-{clean_ref_in}" if req.mode == "upi" else (clean_ref_in or "CASH-SETTLE")
+    upi_ref = f"UDH-{household_id}-{now[5:10].replace('-', '')}" if req.mode == "upi" else ""
+    utr = clean_ref_in if (req.mode == "upi" and len(clean_ref_in) >= 6) else ""
     pcur = conn.execute(
-        "INSERT INTO payments (household_id, mode, amount_paise, reference, confirmed_by_user_id, at) VALUES (?, 'udhaar_settle', ?, ?, ?, ?)",
-        (household_id, req.amount_paise, ref, user["id"], now),
+        """
+        INSERT INTO payments (
+            household_id, mode, amount_paise, reference, upi_ref, utr,
+            reconciled, reconciled_at, reconciled_note, confirmed_by_user_id, at
+        ) VALUES (?, 'udhaar_settle', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            household_id,
+            req.amount_paise,
+            ref,
+            upi_ref,
+            utr,
+            1 if utr else 0,
+            now if utr else None,
+            "Udhaar settle UTR" if utr else "",
+            user["id"],
+            now,
+        ),
     )
     conn.execute(
         "INSERT INTO udhaar_ledger (household_id, payment_id, debit_paise, credit_paise, note, at) VALUES (?, ?, 0, ?, ?, ?)",

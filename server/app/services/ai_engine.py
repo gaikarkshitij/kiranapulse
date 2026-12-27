@@ -1141,25 +1141,32 @@ async def stream_munim_chat_sse(
 def _deterministic_classify_sku(name: str, is_loose: bool) -> dict[str, Any]:
     n = name.lower()
     rules = [
-        (["sugar", "cheeni", "chini", "shakkar", "misri"], "STAPLE_SUGAR", "1701", 0 if is_loose else 500, "g", "cheeni, chini, shakkar, चीनी"),
-        (["atta", "aata", "wheat", "chakki"], "STAPLE_ATTA", "1101", 0 if is_loose else 500, "g", "atta, aata, gehun, आटा"),
-        (["rice", "chawal", "basmati", "sona masoori"], "STAPLE_RICE", "1006", 0 if is_loose else 500, "g", "chawal, basmati, चावल"),
+        (["sugar", "cheeni", "chini", "shakkar", "misri"], "STAPLE_SUGAR", "1701-L" if is_loose else "1701", 0 if is_loose else 500, "g", "cheeni, chini, shakkar, चीनी"),
+        (["atta", "aata", "wheat", "chakki"], "STAPLE_ATTA", "1101-L" if is_loose else "1101", 0 if is_loose else 500, "g", "atta, aata, gehun, आटा"),
+        (["rice", "chawal", "basmati", "sona masoori", "kolam", "parmal"], "STAPLE_RICE", "1006-L" if is_loose else "1006", 0 if is_loose else 500, "g", "chawal, basmati, चावल"),
         (["mustard", "sarson", "kachi ghani"], "STAPLE_OIL_MUSTARD", "1514", 500, "ml", "sarson tel, mustard oil, सरसों तेल"),
-        (["sunflower", "soyabean", "refined", "fortune", "saffola", "groundnut"], "STAPLE_OIL_REFINED", "1512", 500, "ml", "refined tel, cooking oil, तेल"),
-        (["toor", "arhar", "tuvar"], "STAPLE_DAL_TOOR", "0713", 0 if is_loose else 500, "g", "toor dal, arhar, तूर दाल"),
-        (["moong", "mung"], "STAPLE_DAL_MOONG", "0713", 0 if is_loose else 500, "g", "moong dal, मूंग दाल"),
-        (["chana dal", "besan"], "STAPLE_BESAN", "1106", 0 if is_loose else 500, "g", "besan, chana dal, बेसन"),
+        (["sunflower", "soyabean", "refined", "fortune oil", "saffola", "groundnut"], "STAPLE_OIL_REFINED", "1512", 500, "ml", "refined tel, cooking oil, तेल"),
+        (["toor", "arhar", "tuvar"], "STAPLE_DAL_TOOR", "0713-L" if is_loose else "0713", 0 if is_loose else 500, "g", "toor dal, arhar, तूर दाल"),
+        (["moong", "mung"], "STAPLE_DAL_MOONG", "0713-L" if is_loose else "0713", 0 if is_loose else 500, "g", "moong dal, मूंग दाल"),
+        (["chana dal", "gram dal"], "STAPLE_DAL_CHANA", "0713-L" if is_loose else "0713", 0 if is_loose else 500, "g", "chana dal, चना दाल"),
+        (["besan", "gram flour"], "STAPLE_BESAN", "1106-L" if is_loose else "1106", 0 if is_loose else 500, "g", "besan, बेसन"),
         (["salt", "namak", "tata salt", "sendha"], "STAPLE_SALT", "2501", 0, "g", "namak, tata namak, नमक"),
         (["tea", "chai", "patti", "tata tea", "red label", "taj mahal"], "STAPLE_TEA", "0902", 500, "g", "chai patti, tea, चाय"),
         (["coffee", "nescafe", "bru"], "STAPLE_COFFEE", "2101", 500, "g", "coffee, कॉफी"),
-        (["ghee", "amul ghee", "gowardhan", "patanjali ghee"], "STAPLE_GHEE", "0405", 500, "ml", "desi ghee, घी"),
-        (["surf", "tide", "ariel", "rin", "detergent", "wheel"], "STAPLE_DETERGENT", "3402", 1800, "g", "surf, detergent, washing powder, सर्फ"),
-        (["soap", "lux", "dettol", "lifebuoy", "dove", "santoor", "sabun"], "STAPLE_SOAP", "3401", 1800, "count", "sabun, bath soap, साबुन"),
-        (["toothpaste", "colgate", "pepsodent", "sensodyne", "paste"], "STAPLE_TOOTHPASTE", "3306", 1800, "count", "toothpaste, manjan, पेस्ट"),
+        (["ghee", "butter", "makkhan", "amul ghee", "gowardhan"], "STAPLE_GHEE", "0405", 500, "ml", "desi ghee, butter, घी"),
+        (["surf", "tide", "ariel", "rin", "detergent", "wheel", "harpic", "vim"], "STAPLE_DETERGENT", "3402", 1800, "g", "surf, detergent, washing powder, सर्फ"),
+        (["soap", "lux", "dettol", "lifebuoy", "dove", "santoor", "sabun"], "STAPLE_SOAP", "3401", 500, "count", "sabun, bath soap, साबुन"),
+        (["toothpaste", "colgate", "pepsodent", "sensodyne", "paste"], "STAPLE_TOOTHPASTE", "3306", 500, "count", "toothpaste, manjan, पेस्ट"),
+        (["shampoo", "clinic plus", "head & shoulders", "pantene", "sunsilk", "hair oil"], None, "3305", 500, "count", "shampoo, hair oil, शैम्पू"),
         (["milk", "doodh", "amul gold", "toned"], "STAPLE_MILK", "0401", 0, "ml", "doodh, milk, दूध"),
-        (["paneer"], "STAPLE_PANEER", "0406", 0 if is_loose else 500, "g", "paneer, पनीर"),
-        (["poha"], "STAPLE_POHA", "1104", 0 if is_loose else 500, "g", "poha, chivda, पोहा"),
-        (["suji", "rava", "sooji"], "STAPLE_SUJI", "1103", 0 if is_loose else 500, "g", "suji, rava, सूजी"),
+        (["paneer", "cheese"], "STAPLE_PANEER", "0406" if is_loose or "fresh" in n else "0406-P", 0 if is_loose or "fresh" in n else 500, "g", "paneer, पनीर"),
+        (["poha"], "STAPLE_POHA", "1104-L" if is_loose else "1104", 0 if is_loose else 500, "g", "poha, chivda, पोहा"),
+        (["suji", "rava", "sooji"], "STAPLE_SUJI", "1103-L" if is_loose else "1103", 0 if is_loose else 500, "g", "suji, rava, सूजी"),
+        (["bread", "pav", "roti", "chapati"], None, "1905-B", 0, "count", "bread, pav, ब्रेड"),
+        (["biscuit", "parle", "marie", "namkeen", "bhujia", "haldiram"], "STAPLE_BISCUIT", "1905", 500, "count", "biscuit, namkeen, बिस्कुट"),
+        (["maggi", "noodles", "yippee"], "STAPLE_NOODLES", "1902", 500, "count", "maggi, noodles, मैगी"),
+        (["thums up", "coca cola", "coke", "pepsi", "sprite", "fanta", "limca", "cold drink", "aerated", "soda"], None, "2202", 4000, "count", "cold drink, soda, aerated drink"),
+        (["haldi", "mirch", "jeera", "masala", "dhaniya", "spice"], None, "0910", 500, "count", "masala, spice, मसाला"),
     ]
     for keywords, sg, hsn, gst_bp, base_unit, aliases in rules:
         if any(kw in n for kw in keywords):
@@ -1186,8 +1193,8 @@ async def classify_sku(conn: sqlite3.Connection, name: str, is_loose: bool = Fal
     det = _deterministic_classify_sku(name, is_loose)
     sys_p = (
         "Classify an Indian kirana product into JSON: "
-        '{"staple_group_id": "<STAPLE_* or null>", "hsn": "<4-digit HSN>", "gst_rate_bp": <0|500|1800>, "aliases": "<comma separated Hinglish+Hindi aliases>"}. '
-        "Remember GST 2.0: loose unbranded grains/pulses/sugar=0 bp, packaged labelled staples=500 bp (5%), soaps/detergents=1800 bp (18%)."
+        '{"staple_group_id": "<STAPLE_* or null>", "hsn": "<HSN code, append -L for loose 0% staples>", "gst_rate_bp": <0|500|1800|4000>, "aliases": "<comma separated Hinglish+Hindi aliases>"}. '
+        "Remember GST 2.0 (slabs 0/5/18/40%): loose unbranded grains/pulses/sugar/poha/suji/besan & milk/salt/bread=0 bp, packaged labelled staples/oil/ghee/butter/biscuits/soap/toothpaste/shampoo=500 bp (5%), detergents/cleaners=1800 bp (18%), aerated/sweetened drinks=4000 bp (40%)."
     )
     llm_res, engine_used, model_id, fallback_reason = await asyncio.to_thread(
         _invoke_configured_llm_sync, conn, sys_p, f"Product: {name}, is_loose={is_loose}", prefer_llm, 200, None

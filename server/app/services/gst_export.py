@@ -253,15 +253,20 @@ def generate_gst_returns(conn: sqlite3.Connection, period_yyyy_mm: str | None = 
 
     hsn_rows = conn.execute(
         """
-        SELECT bl.hsn_snapshot AS hsn, bl.tax_rate_bp,
-               SUM(bl.qty_bu) AS total_qty_bu,
-               SUM(bl.line_total_paise - bl.tax_paise) AS txval_paise,
-               SUM(bl.tax_paise) AS tax_paise,
-               SUM(bl.line_total_paise) AS val_paise
+        SELECT
+            CASE WHEN instr(bl.hsn_snapshot, '-') > 0
+                 THEN substr(bl.hsn_snapshot, 1, instr(bl.hsn_snapshot, '-') - 1)
+                 ELSE bl.hsn_snapshot
+            END AS hsn,
+            bl.tax_rate_bp,
+            SUM(bl.qty_bu) AS total_qty_bu,
+            SUM(bl.line_total_paise - bl.tax_paise) AS txval_paise,
+            SUM(bl.tax_paise) AS tax_paise,
+            SUM(bl.line_total_paise) AS val_paise
         FROM bill_lines bl
         JOIN bills b ON b.id = bl.bill_id
         WHERE strftime('%Y-%m', b.created_at) = ? AND b.status != 'returned'
-        GROUP BY bl.hsn_snapshot, bl.tax_rate_bp
+        GROUP BY hsn, bl.tax_rate_bp
         ORDER BY val_paise DESC
         """,
         (fp,),

@@ -240,8 +240,28 @@ CREATE TABLE IF NOT EXISTS payments (
     mode TEXT NOT NULL CHECK (mode IN ('cash', 'upi', 'udhaar_settle', 'refund_cash', 'refund_upi')),
     amount_paise INTEGER NOT NULL,
     reference TEXT NOT NULL DEFAULT '',
+    upi_ref TEXT NOT NULL DEFAULT '',
+    utr TEXT NOT NULL DEFAULT '',
+    reconciled INTEGER NOT NULL DEFAULT 0,
+    reconciled_at TEXT DEFAULT NULL,
+    reconciled_note TEXT NOT NULL DEFAULT '',
     confirmed_by_user_id INTEGER REFERENCES users(id),
     at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS upi_statement_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reconcile_date TEXT NOT NULL,
+    txn_at TEXT NOT NULL DEFAULT '',
+    utr TEXT NOT NULL DEFAULT '',
+    reference TEXT NOT NULL DEFAULT '',
+    payer_name TEXT NOT NULL DEFAULT '',
+    amount_paise INTEGER NOT NULL,
+    matched_payment_id INTEGER REFERENCES payments(id),
+    match_status TEXT NOT NULL CHECK (match_status IN ('matched', 'unmatched_statement', 'duplicate')),
+    match_reason TEXT NOT NULL DEFAULT '',
+    imported_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS udhaar_ledger (
@@ -418,6 +438,8 @@ CREATE INDEX IF NOT EXISTS idx_udhaar_household ON udhaar_ledger(household_id);
 CREATE INDEX IF NOT EXISTS idx_household_phones_hh ON household_phones(household_id);
 CREATE INDEX IF NOT EXISTS idx_due_events_hh_status ON due_events(household_id, status);
 CREATE INDEX IF NOT EXISTS idx_nudges_hh_sent ON nudges(household_id, sent_at);
+CREATE INDEX IF NOT EXISTS idx_payments_at_mode ON payments(at, mode);
+CREATE INDEX IF NOT EXISTS idx_upi_stmt_date ON upi_statement_entries(reconcile_date);
 
 CREATE VIEW IF NOT EXISTS v_product_stock AS
 SELECT
@@ -436,6 +458,74 @@ LEFT JOIN udhaar_ledger ul ON ul.household_id = h.id
 GROUP BY h.id;
 """
 
+# Effective-dated GST 2.0 kirana tax rates (effective 2025-09-22, Notif 9/2025 & 10/2025-CT(Rate))
+# Slabs: 0%, 5%, 18%, 40%. Suffixes -L (loose unbranded), -B (bread), -P (pre-packaged) distinguish
+# same-chapter HSNs internally and are stripped to numeric HSN codes in GSTR-1 exports.
+GST_2_TAX_RATES: list[tuple[str, int, int, str, str | None, str]] = [
+    ("1006-L", 0, 0, "2025-09-22", None, "Loose unbranded rice (0%)"),
+    ("1006", 500, 0, "2025-09-22", None, "Pre-packaged labelled rice <=25kg (5%)"),
+    ("1101-L", 0, 0, "2025-09-22", None, "Loose unbranded wheat atta (0%)"),
+    ("1101", 500, 0, "2025-09-22", None, "Pre-packaged labelled atta <=25kg (5%)"),
+    ("1701-L", 0, 0, "2025-09-22", None, "Loose unbranded sugar (0%)"),
+    ("1701", 500, 0, "2025-09-22", None, "Packaged branded sugar (5%)"),
+    ("0713-L", 0, 0, "2025-09-22", None, "Loose unbranded pulses/dal (0%)"),
+    ("0713", 500, 0, "2025-09-22", None, "Pre-packaged labelled pulses <=25kg (5%)"),
+    ("1106-L", 0, 0, "2025-09-22", None, "Loose unbranded besan (0%)"),
+    ("1106", 500, 0, "2025-09-22", None, "Pre-packaged labelled besan <=25kg (5%)"),
+    ("1104-L", 0, 0, "2025-09-22", None, "Loose unbranded poha (0%)"),
+    ("1104", 500, 0, "2025-09-22", None, "Pre-packaged labelled poha <=25kg (5%)"),
+    ("1103-L", 0, 0, "2025-09-22", None, "Loose unbranded suji/rava (0%)"),
+    ("1103", 500, 0, "2025-09-22", None, "Pre-packaged labelled suji/rava <=25kg (5%)"),
+    ("1514", 500, 0, "2025-09-22", None, "Mustard edible oil (5%)"),
+    ("1512", 500, 0, "2025-09-22", None, "Refined sunflower/soyabean oil (5%)"),
+    ("2501", 0, 0, "2025-09-22", None, "Common/iodized salt (0%)"),
+    ("0902", 500, 0, "2025-09-22", None, "Tea (5%)"),
+    ("2101", 500, 0, "2025-09-22", None, "Coffee (5% GST 2.0)"),
+    ("0405", 500, 0, "2025-09-22", None, "Desi ghee & butter (5% GST 2.0)"),
+    ("0401", 0, 0, "2025-09-22", None, "Fresh & UHT milk (0%)"),
+    ("0406", 0, 0, "2025-09-22", None, "Fresh unpackaged paneer (0%)"),
+    ("0406-P", 500, 0, "2025-09-22", None, "Cheese & pre-packaged paneer (5% GST 2.0)"),
+    ("1905-B", 0, 0, "2025-09-22", None, "Plain & Indian breads (0%)"),
+    ("1905", 500, 0, "2025-09-22", None, "Biscuits & namkeen (5% GST 2.0)"),
+    ("1902", 500, 0, "2025-09-22", None, "Instant noodles (5% GST 2.0)"),
+    ("3401", 500, 0, "2025-09-22", None, "Toilet/bath soap (5% GST 2.0)"),
+    ("3306", 500, 0, "2025-09-22", None, "Toothpaste (5% GST 2.0)"),
+    ("3305", 500, 0, "2025-09-22", None, "Shampoo & hair oil (5% GST 2.0)"),
+    ("0910", 500, 0, "2025-09-22", None, "Spices/masala (5%)"),
+    ("3402", 1800, 0, "2025-09-22", None, "Detergent powder/bar & cleaners (18%)"),
+    ("2202", 4000, 0, "2025-09-22", None, "Sweetened / aerated drinks (40% GST 2.0)"),
+    ("2106", 500, 0, "2025-09-22", None, "General packaged food preparations (5%)"),
+]
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    """Idempotently upgrade existing SQLite databases with newer columns & GST 2.0 tax rates."""
+    pay_cols = {r["name"] for r in conn.execute("PRAGMA table_info(payments)").fetchall()}
+    add_pay_cols = [
+        ("upi_ref", "TEXT NOT NULL DEFAULT ''"),
+        ("utr", "TEXT NOT NULL DEFAULT ''"),
+        ("reconciled", "INTEGER NOT NULL DEFAULT 0"),
+        ("reconciled_at", "TEXT DEFAULT NULL"),
+        ("reconciled_note", "TEXT NOT NULL DEFAULT ''"),
+    ]
+    for col, col_def in add_pay_cols:
+        if col not in pay_cols:
+            conn.execute(f"ALTER TABLE payments ADD COLUMN {col} {col_def}")
+
+    # Ensure GST 2.0 rates exist in tax_rates if store is already initialized
+    has_store = conn.execute("SELECT COUNT(*) FROM store").fetchone()[0] > 0
+    if has_store:
+        existing_hsns = {
+            r["hsn"]
+            for r in conn.execute("SELECT hsn FROM tax_rates WHERE effective_to IS NULL").fetchall()
+        }
+        missing = [r for r in GST_2_TAX_RATES if r[0] not in existing_hsns]
+        if missing:
+            conn.executemany(
+                "INSERT INTO tax_rates (hsn, rate_bp, cess_bp, effective_from, effective_to, description) VALUES (?, ?, ?, ?, ?, ?)",
+                missing,
+            )
+
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
     ensure_directories()
@@ -453,6 +543,7 @@ def init_db(db_path: Path | None = None) -> None:
     conn = get_connection(db_path)
     try:
         conn.executescript(SCHEMA_SQL)
+        _apply_migrations(conn)
         conn.commit()
     finally:
         conn.close()

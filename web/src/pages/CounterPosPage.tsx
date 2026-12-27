@@ -414,7 +414,14 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
     }
   }
 
-  async function submitBill(cashPaise: number, upiPaise: number, udhaarPaise: number, pinOverride?: string) {
+  async function submitBill(
+    cashPaise: number,
+    upiPaise: number,
+    udhaarPaise: number,
+    pinOverride?: string,
+    upiRef?: string,
+    upiUtr?: string,
+  ) {
     setSaving(true);
     try {
       const payload = {
@@ -429,6 +436,8 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
         cash_paise: cashPaise,
         upi_paise: upiPaise,
         udhaar_paise: udhaarPaise,
+        upi_ref: upiRef || null,
+        upi_utr: upiUtr || null,
         owner_override_pin: pinOverride || null,
         source_nudge_id: activeNudgeId,
       };
@@ -931,6 +940,21 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
 
             {/* Totals Breakdown */}
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--fs-sm)' }}>
+              {cart.length > 0 && (() => {
+                const mode = (store?.tax_mode || 'regular').toLowerCase();
+                const hasTax = cart.some((c) => Number(c.gst_rate_bp || 0) > 0);
+                const hasExempt = cart.some((c) => Number(c.gst_rate_bp || 0) === 0);
+                let title = 'TAX INVOICE';
+                if (mode === 'unregistered') title = 'RETAIL MEMO';
+                else if (mode === 'composition' || !hasTax) title = 'BILL OF SUPPLY';
+                else if (hasTax && hasExempt && !linkedHh?.buyer_gstin) title = 'INVOICE-CUM-BILL OF SUPPLY';
+                return (
+                  <div className="row-flex" style={{ justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Bill Heading</span>
+                    <span className="badge badge-blue" style={{ fontSize: '0.68rem' }}>{title}</span>
+                  </div>
+                );
+              })()}
               <div className="row-flex" style={{ justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Taxable Subtotal</span>
                 <span className="mono">{formatINR(totals.subtotalPaise, true)}</span>
@@ -1269,12 +1293,15 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
         storeName={store?.name || 'Sharma Kirana'}
         busy={saving}
         onCancel={() => setUpiModalAmount(null)}
-        onConfirmReceived={() => {
+        onConfirmReceived={(upiRef, upiUtr) => {
           if (pendingSplitPayload) {
             submitBill(
               pendingSplitPayload.cashPaise,
               pendingSplitPayload.upiPaise,
               pendingSplitPayload.udhaarPaise,
+              undefined,
+              upiRef,
+              upiUtr,
             );
           }
         }}

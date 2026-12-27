@@ -224,7 +224,7 @@ const english: HomeCopy = {
       {
         title: 'Create your free store',
         desc:
-          'Sign in with Google and fill in your shop details. Start with 46 common items already added — atta, dal, oil, soap — or an empty shelf.',
+          'Sign in with Google and fill in your shop details. Start with 53 common items already added — loose & packed atta, dal, oil, soap — or import your own Excel/CSV.',
       },
       {
         title: 'Bill, collect, relax',
@@ -327,7 +327,7 @@ const english: HomeCopy = {
       {
         q: 'Can I bring in my existing stock and udhaar?',
         a:
-          'You can add items and customers from inside the app, and the free store can start with 46 common kirana items already added. Bulk import from Excel is on our list.',
+          'Yes. Upload an Excel (.xlsx) or CSV sheet of your items or existing customer udhaar right inside Inventory and Customers — with a sample sheet and full preview before saving. Free stores can also start with 53 common kirana items already added.',
       },
       {
         q: 'What will it cost later?',
@@ -482,7 +482,7 @@ const hindi: HomeCopy = {
       {
         title: 'अपनी मुफ़्त दुकान बनाइए',
         desc:
-          'Google से साइन इन करें और दुकान की जानकारी भरें। 46 आम सामान पहले से जुड़े मिलेंगे — आटा, दाल, तेल, साबुन — या खाली शेल्फ़ से शुरू करें।',
+          'Google से साइन इन करें और दुकान की जानकारी भरें। 53 आम सामान (खुला और पैक्ड आटा, दाल, तेल, साबुन) पहले से जुड़े मिलेंगे — या अपनी Excel/CSV शीट अपलोड करें।',
       },
       {
         title: 'बिल बनाइए, उधार वसूलिए, आराम कीजिए',
@@ -584,7 +584,7 @@ const hindi: HomeCopy = {
       {
         q: 'क्या मैं अपना पुराना स्टॉक और उधार ला सकता हूँ?',
         a:
-          'ऐप के अंदर से सामान और ग्राहक जोड़ सकते हैं, और मुफ़्त दुकान 46 आम किराना सामान के साथ शुरू हो सकती है। Excel से एक साथ इम्पोर्ट हमारी सूची में है।',
+          'हाँ। इन्वेंटरी और ग्राहक पेज से सीधे अपने सामान और पुराने उधार की Excel (.xlsx) या CSV फ़ाइल अपलोड करें — सेव करने से पहले हर लाइन की जाँच दिखेगी। मुफ़्त दुकान 53 आम किराना सामान के साथ भी शुरू हो सकती है।',
       },
       {
         q: 'आगे चलकर कितना पैसा लगेगा?',
@@ -738,7 +738,7 @@ const hinglish: HomeCopy = {
       {
         title: 'Apni free dukaan banaiye',
         desc:
-          'Google se sign in karein aur dukaan ki details bharein. 46 common items pehle se jude milenge — atta, dal, tel, sabun — ya khaali shelf se shuru karein.',
+          'Google se sign in karein aur dukaan ki details bharein. 53 common items (khula aur packed atta, dal, tel, sabun) pehle se jude milenge — ya apni Excel/CSV sheet upload karein.',
       },
       {
         title: 'Bill banaiye, udhaar vasooliye, aaram kijiye',
@@ -840,7 +840,7 @@ const hinglish: HomeCopy = {
       {
         q: 'Kya main apna purana stock aur udhaar la sakta hoon?',
         a:
-          'App ke andar se samaan aur customers jod sakte hain, aur free dukaan 46 common kirana items ke saath shuru ho sakti hai. Excel se ek saath import hamari list mein hai.',
+          'Haan. Inventory aur Customers page se seedhe apne samaan aur purane udhaar ki Excel (.xlsx) ya CSV file upload karein — save karne se pehle har row ka preview dikhega. Free dukaan 53 common kirana items ke saath bhi shuru ho sakti hai.',
       },
       {
         q: 'Aage chalkar kitna paisa lagega?',

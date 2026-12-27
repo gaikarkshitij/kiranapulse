@@ -67,6 +67,8 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
   const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
   const [refundMode, setRefundMode] = useState<'cash' | 'upi' | 'udhaar_credit'>('cash');
   const [returnReason, setReturnReason] = useState('Customer in-store return / exchange');
+  const [utrInput, setUtrInput] = useState('');
+  const [savingUtr, setSavingUtr] = useState(false);
 
   async function loadBills() {
     try {
@@ -90,6 +92,7 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
     try {
       const res = await apiFetch(`/api/v1/bills/${id}`);
       setDetail(res);
+      setUtrInput(res.upi_utr || '');
       setReturnOpen(false);
       // Pre-populate remaining returnable quantities
       const initQ: Record<number, number> = {};
@@ -380,7 +383,7 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
                           </div>
                         ) : (
                           <div className="party-micro-label text-[#039855]">
-                            {b.tax_mode === 'regular' ? 'GST BILL' : 'MEMO'}
+                            {b.document_title || (b.tax_mode === 'regular' ? 'TAX INVOICE' : 'BILL OF SUPPLY')}
                           </div>
                         )}
                       </div>
@@ -402,8 +405,11 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="row-flex gap-2">
+                  <div className="row-flex flex-wrap gap-2">
                     <h2 className="mono text-[#175CD3]">{detail.bill_no}</h2>
+                    <span className="badge badge-blue">
+                      {detail.document_title || 'TAX INVOICE'}
+                    </span>
                     <span
                       className={`badge ${
                         detail.status === 'returned'
@@ -639,6 +645,53 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
                       <span className="mono font-bold text-[#D92D20]">{formatINR(detail.udhaar_paise, true)}</span>
                     </div>
                   </div>
+                  {Number(detail.upi_paise || 0) > 0 && (
+                    <div className="mt-3 border-t border-slate-200 pt-2.5">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="mono text-[11px] text-slate-600">
+                          QR Ref: <strong>{detail.upi_ref || detail.bill_no}</strong>
+                        </span>
+                        <span className={`badge ${detail.upi_reconciled ? 'badge-green' : 'badge-amber'}`}>
+                          {detail.upi_reconciled ? 'Matched' : 'Pending Match'}
+                        </span>
+                      </div>
+                      <form
+                        className="flex gap-1.5"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          setSavingUtr(true);
+                          try {
+                            const updated = await apiFetch(`/api/v1/bills/${detail.id}/upi-ref`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({
+                                utr: utrInput.trim(),
+                                reconciled: Boolean(utrInput.trim()),
+                                note: 'Updated from Bills & Receipts',
+                              }),
+                            });
+                            setDetail(updated);
+                            onNotify('UPI UTR saved on bill', 'success');
+                            loadBills();
+                          } catch (err: any) {
+                            onNotify(err.message, 'error');
+                          } finally {
+                            setSavingUtr(false);
+                          }
+                        }}
+                      >
+                        <input
+                          className="input input-sm mono flex-1"
+                          placeholder="Enter 12-digit UTR…"
+                          value={utrInput}
+                          onChange={(e) => setUtrInput(e.target.value)}
+                          maxLength={40}
+                        />
+                        <button type="submit" className="btn btn-sm btn-primary" disabled={savingUtr}>
+                          {savingUtr ? '…' : 'Save UTR'}
+                        </button>
+                      </form>
+                    </div>
+                  )}
                 </div>
 
                 <div className="surface-subtle p-3.5 text-xs">

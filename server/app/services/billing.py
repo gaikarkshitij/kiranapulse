@@ -75,11 +75,77 @@ def get_effective_tax_rate_bp(conn: sqlite3.Connection, hsn: str, bill_date: str
     return int(row["rate_bp"]) if row else 0
 
 
-def build_upi_uri(vpa: str, store_name: str, amount_paise: int, note: str) -> str:
+def compute_bill_document_meta(
+    tax_mode: str,
+    lines: list[dict[str, Any]],
+    buyer_gstin: str | None = None,
+) -> dict[str, str]:
+    """
+    Determine the statutory Indian GST bill heading:
+      - Unregistered store -> RETAIL MEMO (cannot collect GST)
+      - Composition store -> BILL OF SUPPLY (Rule 49 + mandatory declaration)
+      - Regular store:
+          * All lines 0% exempt -> BILL OF SUPPLY (Section 31(3)(c) & Rule 49)
+          * Mixed 0% + taxable lines to unregistered buyer -> INVOICE-CUM-BILL OF SUPPLY (Rule 46A)
+          * All taxable lines or B2B buyer with GSTIN -> TAX INVOICE (Section 31)
+    """
+    mode = (tax_mode or "regular").lower()
+    if mode == "unregistered":
+        return {
+            "document_type": "retail_memo",
+            "document_title": "RETAIL MEMO",
+            "document_subtitle": "Unregistered shop — GST not charged",
+        }
+    if mode == "composition":
+        return {
+            "document_type": "bill_of_supply",
+            "document_title": "BILL OF SUPPLY",
+            "document_subtitle": "Composition taxable person, not eligible to collect tax on supplies",
+        }
+    has_taxable = any(int(ln.get("tax_rate_bp") or 0) > 0 for ln in lines)
+    has_exempt = any(int(ln.get("tax_rate_bp") or 0) == 0 for ln in lines)
+    if not has_taxable:
+        return {
+            "document_type": "bill_of_supply",
+            "document_title": "BILL OF SUPPLY",
+            "document_subtitle": "0% / exempt goods only (Sec 31(3)(c), Rule 49)",
+        }
+    if has_taxable and has_exempt and not (buyer_gstin or "").strip():
+        return {
+            "document_type": "invoice_cum_bill_of_supply",
+            "document_title": "INVOICE-CUM-BILL OF SUPPLY",
+            "document_subtitle": "Taxable & 0% exempt goods to unregistered buyer (Rule 46A)",
+        }
+    return {
+        "document_type": "tax_invoice",
+        "document_title": "TAX INVOICE",
+        "document_subtitle": "GST Tax Invoice (Section 31)",
+    }
+
+
+def build_upi_uri(
+    vpa: str,
+    store_name: str,
+    amount_paise: int,
+    note: str,
+    tr_ref: str = "",
+    mc: str = "5411",
+) -> str:
+    """Build standard NPCI UPI deep-link URI with bill reference (tr), note (tn), and grocery MCC (5411)."""
     rupees = f"{amount_paise / 100:.2f}"
-    return (
-        f"upi://pay?pa={quote(vpa)}&pn={quote(store_name)}&am={rupees}&cu=INR&tn={quote(note)}"
-    )
+    ref = (tr_ref or note or "").strip()[:35]
+    parts = [
+        f"pa={quote(vpa)}",
+        f"pn={quote(store_name)}",
+        f"am={rupees}",
+        "cu=INR",
+        f"tn={quote(note[:50])}",
+    ]
+    if ref:
+        parts.append(f"tr={quote(ref)}")
+    if mc:
+        parts.append(f"mc={quote(mc)}")
+    return "upi://pay?" + "&".join(parts)
 
 
 def build_upi_qr_svg(uri: str) -> str:
@@ -279,9 +345,29 @@ def create_bill(
             (bill_id, req.household_id, req.cash_paise, bill_no, by_user_id, now),
         )
     if req.upi_paise > 0:
+        clean_upi_ref = (req.upi_ref or bill_no).strip()[:40]
+        clean_utr = (req.upi_utr or "").strip()[:40]
         conn.execute(
-            "INSERT INTO payments (bill_id, household_id, mode, amount_paise, reference, confirmed_by_user_id, at) VALUES (?, ?, 'upi', ?, ?, ?, ?)",
-            (bill_id, req.household_id, req.upi_paise, bill_no, by_user_id, now),
+            """
+            INSERT INTO payments (
+                bill_id, household_id, mode, amount_paise, reference,
+                upi_ref, utr, reconciled, reconciled_at, reconciled_note,
+                confirmed_by_user_id, at
+            ) VALUES (?, ?, 'upi', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                bill_id,
+                req.household_id,
+                req.upi_paise,
+                bill_no,
+                clean_upi_ref,
+                clean_utr,
+                1 if clean_utr else 0,
+                now if clean_utr else None,
+                "Counter UTR entered" if clean_utr else "",
+                by_user_id,
+                now,
+            ),
         )
     if req.udhaar_paise > 0 and req.household_id is not None:
         conn.execute(
@@ -323,10 +409,13 @@ def create_bill(
 
 def build_whatsapp_receipt_text(bill: dict[str, Any]) -> str:
     store = bill.get("store") or {}
+    doc_title = bill.get("document_title") or "TAX INVOICE"
     lines_out = [
-        f"*{store.get('name', 'KiranaPulse Store')}*",
+        f"*{doc_title}* — *{store.get('name', 'KiranaPulse Store')}*",
         f"Bill No: {bill['bill_no']} | {str(bill.get('created_at', ''))[:16].replace('T', ' ')}",
     ]
+    if bill.get("tax_mode") == "composition":
+        lines_out.append("_Composition taxable person, not eligible to collect tax on supplies_")
     if bill.get("buyer_name_snapshot"):
         lines_out.append(f"Customer: {bill['buyer_name_snapshot']}")
     lines_out.append("--------------------")
@@ -351,6 +440,10 @@ def build_whatsapp_receipt_text(bill: dict[str, Any]) -> str:
         parts.append(f"Udhaar ₹{bill['udhaar_paise'] / 100:,.0f}")
     if parts:
         lines_out.append("Paid: " + " + ".join(parts))
+    if bill.get("upi_utr"):
+        lines_out.append(f"UPI UTR: {bill['upi_utr']}")
+    elif bill.get("upi_ref") and bill.get("upi_paise", 0) > 0:
+        lines_out.append(f"UPI Ref: {bill['upi_ref']}")
     if bill.get("udhaar_paise", 0) > 0 and bill.get("upi_uri"):
         lines_out.append(f"Pay Udhaar via UPI: {bill['upi_uri']}")
     lines_out.append("Dhanyavaad! Phir padharein 🙏")
@@ -376,7 +469,7 @@ def get_bill_detail(conn: sqlite3.Connection, bill_id: int) -> dict[str, Any]:
         dict(r)
         for r in conn.execute(
             """
-            SELECT bl.*, p.sell_unit, p.base_qty_bu, p.hindi_name, sg.base_unit,
+            SELECT bl.*, p.sell_unit, p.base_qty_bu, p.hindi_name, p.is_loose, sg.base_unit,
                    COALESCE((SELECT SUM(rl.qty_bu) FROM return_lines rl WHERE rl.bill_line_id = bl.id), 0) AS returned_qty_bu
             FROM bill_lines bl
             JOIN products p ON p.id = bl.product_id
@@ -415,15 +508,36 @@ def get_bill_detail(conn: sqlite3.Connection, bill_id: int) -> dict[str, Any]:
                 (ret["id"],),
             ).fetchall()
         ]
+    upi_pay = conn.execute(
+        "SELECT id, upi_ref, utr, reconciled, reconciled_at, reconciled_note FROM payments WHERE bill_id = ? AND mode = 'upi' ORDER BY id DESC LIMIT 1",
+        (bill_id,),
+    ).fetchone()
+
     store = dict(conn.execute("SELECT name, owner_name, address, phone, gstin, upi_vpa, tax_mode, state_code FROM store WHERE id = 1").fetchone())
     out = dict(bill)
+    doc_meta = compute_bill_document_meta(out["tax_mode"], lines, out.get("buyer_gstin_snapshot"))
+    out.update(doc_meta)
     out["lines"] = lines
     out["returns"] = returns_rows
     out["returned_total_paise"] = sum(int(r["total_paise"]) for r in returns_rows)
     out["store"] = store
+    out["upi_payment_id"] = int(upi_pay["id"]) if upi_pay else None
+    out["upi_ref"] = (upi_pay["upi_ref"] or out["bill_no"]) if upi_pay else (out["bill_no"] if out["upi_paise"] > 0 else "")
+    out["upi_utr"] = upi_pay["utr"] if upi_pay else ""
+    out["upi_reconciled"] = bool(upi_pay["reconciled"]) if upi_pay else False
+    out["upi_reconciled_at"] = upi_pay["reconciled_at"] if upi_pay else None
+    out["upi_reconciled_note"] = upi_pay["reconciled_note"] if upi_pay else ""
+
     if store.get("upi_vpa") and out["total_paise"] > 0:
         upi_amt = out["udhaar_paise"] if out["udhaar_paise"] > 0 else (out["upi_paise"] if out["upi_paise"] > 0 else out["total_paise"])
-        out["upi_uri"] = build_upi_uri(store["upi_vpa"], store["name"], upi_amt, out["bill_no"])
+        tr_ref = out["upi_ref"] or out["bill_no"]
+        out["upi_uri"] = build_upi_uri(
+            store["upi_vpa"],
+            store["name"],
+            upi_amt,
+            f"Bill {out['bill_no']}",
+            tr_ref=tr_ref,
+        )
     else:
         out["upi_uri"] = ""
     out["whatsapp_text"] = build_whatsapp_receipt_text(out)

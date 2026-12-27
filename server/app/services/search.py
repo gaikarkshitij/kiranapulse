@@ -124,9 +124,10 @@ def _trigram_sim(a: str, b: str) -> float:
 def search_products(
     conn: sqlite3.Connection,
     query: str = "",
-    limit: int = 30,
+    limit: int = 100,
     staple_only: bool = False,
     low_stock_only: bool = False,
+    is_loose: bool | None = None,
 ) -> list[dict[str, Any]]:
     sql = """
         SELECT
@@ -144,6 +145,10 @@ def search_products(
         sql += " AND p.staple_group_id IS NOT NULL"
     if low_stock_only:
         sql += " AND COALESCE(vs.stock_bu, 0) <= p.reorder_level_bu"
+    if is_loose is True:
+        sql += " AND p.is_loose = 1"
+    elif is_loose is False:
+        sql += " AND p.is_loose = 0"
 
     rows = conn.execute(sql).fetchall()
     if not rows:

@@ -137,7 +137,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ open, onClos
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="banner banner-green">
               <span>
-                <strong>Ready!</strong> 46 Indian grocery SKUs (GST 2.0 rates), 22 canonical staple groups, 30 households, and the Morning Suggestion Queue are active.
+                <strong>Ready!</strong> 53 Indian grocery SKUs (GST 2.0 loose &amp; packed rates), 22 canonical staple groups, 30 households, and the Morning Suggestion Queue are active.
               </span>
             </div>
             <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>

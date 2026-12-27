@@ -37,15 +37,21 @@ def render_receipt_raster_escpos(bill: dict[str, Any], width_mm: int = 58) -> by
     font_small = _load_font(14, bold=False)
 
     store = bill["store"]
+    doc_title = bill.get("document_title") or "TAX INVOICE"
     lines_text: list[tuple[str, Any, bool]] = [
+        (doc_title, font_body, True),
         (store["name"], font_title, True),
         (store["address"], font_small, True),
         (f"Ph: {store['phone']}" + (f" | GSTIN: {store['gstin']}" if store.get("gstin") else ""), font_small, True),
+    ]
+    if bill.get("tax_mode") == "composition":
+        lines_text.append(("Composition taxable person - no GST charged", font_small, True))
+    lines_text.extend([
         ("-" * 44, font_small, False),
         (f"Bill: {bill['bill_no']}   {bill['created_at'][:16].replace('T', ' ')}", font_small, False),
         (f"Customer: {bill.get('buyer_name_snapshot') or 'Walk-in Cash'}", font_small, False),
         ("-" * 44, font_small, False),
-    ]
+    ])
 
     for item in bill["lines"]:
         name = item["product_name_snapshot"]
@@ -73,6 +79,10 @@ def render_receipt_raster_escpos(bill: dict[str, Any], width_mm: int = 58) -> by
             False,
         )
     )
+    if bill.get("upi_utr"):
+        lines_text.append((f"UPI UTR: {bill['upi_utr']}", font_small, False))
+    elif bill.get("upi_ref") and bill.get("upi_paise", 0) > 0:
+        lines_text.append((f"UPI Ref: {bill['upi_ref']}", font_small, False))
     lines_text.append(("Dhanyavaad! Phir Padharein", font_body, True))
 
     est_height = 40 + len(lines_text) * 26

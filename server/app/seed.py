@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from .config import APP_VERSION, DPDP_NOTICE_VERSION
+from .db import GST_2_TAX_RATES
 from .services import backup, billing, replenishment
 
 
@@ -31,8 +32,8 @@ def reset_and_seed(conn: sqlite3.Connection) -> None:
     tables = [
         "audit_log", "breach_incidents", "model_governance_runs", "orders", "nudges", "due_events",
         "household_prediction_overrides", "predictions", "return_lines", "returns", "udhaar_ledger",
-        "payments", "parked_bills", "bill_lines", "bills", "invoice_series", "purchase_lines",
-        "purchases", "suppliers", "stock_movements", "batches", "tax_rates", "products",
+        "upi_statement_entries", "payments", "parked_bills", "bill_lines", "bills", "invoice_series",
+        "purchase_lines", "purchases", "suppliers", "stock_movements", "batches", "tax_rates", "products",
         "staple_groups", "consents", "household_phones", "households", "users", "snapshots", "licence", "store",
     ]
     conn.execute("PRAGMA foreign_keys=OFF;")
@@ -74,37 +75,10 @@ def _seed_staple_groups_and_taxes(conn: sqlite3.Connection) -> None:
         staple_groups,
     )
 
-    # Effective-dated GST 2.0 rates (effective 2025-09-22 per 56th GST Council)
-    tax_rates = [
-        ("1006-L", 0, 0, "2025-09-22", None, "Loose unbranded rice (0%)"),
-        ("1006", 500, 0, "2025-09-22", None, "Pre-packaged labelled rice (5%)"),
-        ("1101-L", 0, 0, "2025-09-22", None, "Loose unbranded wheat atta (0%)"),
-        ("1101", 500, 0, "2025-09-22", None, "Pre-packaged labelled atta (5%)"),
-        ("1701-L", 0, 0, "2025-09-22", None, "Loose unbranded sugar (0%)"),
-        ("1701", 500, 0, "2025-09-22", None, "Packaged branded sugar (5%)"),
-        ("0713-L", 0, 0, "2025-09-22", None, "Loose unbranded pulses/dal (0%)"),
-        ("0713", 500, 0, "2025-09-22", None, "Packaged labelled pulses (5%)"),
-        ("1106", 500, 0, "2025-09-22", None, "Packaged besan (5%)"),
-        ("1514", 500, 0, "2025-09-22", None, "Mustard edible oil (5%)"),
-        ("1512", 500, 0, "2025-09-22", None, "Refined sunflower/soyabean oil (5%)"),
-        ("2501", 0, 0, "2025-09-22", None, "Common/iodized salt (0%)"),
-        ("0902", 500, 0, "2025-09-22", None, "Tea (5%)"),
-        ("2101", 500, 0, "2025-09-22", None, "Coffee (5% post GST 2.0)"),
-        ("0405", 500, 0, "2025-09-22", None, "Desi Ghee (5% post GST 2.0)"),
-        ("0401", 0, 0, "2025-09-22", None, "Fresh milk (0%)"),
-        ("0406", 0, 0, "2025-09-22", None, "Fresh unpackaged paneer (0%)"),
-        ("1104", 500, 0, "2025-09-22", None, "Packaged poha (5%)"),
-        ("1103", 500, 0, "2025-09-22", None, "Packaged suji (5%)"),
-        ("1905", 500, 0, "2025-09-22", None, "Biscuits (5% post GST 2.0)"),
-        ("1902", 500, 0, "2025-09-22", None, "Instant noodles (5% post GST 2.0)"),
-        ("3402", 1800, 0, "2025-09-22", None, "Detergent powder/bar (18%)"),
-        ("3401", 500, 0, "2025-09-22", None, "Toilet/bath soap (5% post GST 2.0)"),
-        ("3306", 500, 0, "2025-09-22", None, "Toothpaste (5% post GST 2.0)"),
-        ("0910", 500, 0, "2025-09-22", None, "Spices/masala (5%)"),
-    ]
+    # Effective-dated GST 2.0 rates (0 / 5 / 18 / 40% slabs effective 2025-09-22)
     conn.executemany(
         "INSERT INTO tax_rates (hsn, rate_bp, cess_bp, effective_from, effective_to, description) VALUES (?, ?, ?, ?, ?, ?)",
-        tax_rates,
+        GST_2_TAX_RATES,
     )
 
 
@@ -112,7 +86,7 @@ def _seed_sample_products(
     conn: sqlite3.Connection,
     created_at_iso: str,
 ) -> tuple[dict[str, int], dict[str, int], dict[int, tuple[int, int]]]:
-    # 46 Authentic Indian Grocery SKUs (loose + packaged mapped to canonical staple groups)
+    # 53 Authentic Indian Grocery SKUs (loose 0% + pre-packaged 5%/18%/40% mapped to canonical staple groups)
     # tuple: (name, hindi_name, aliases, barcode, sg_id, base_qty_bu, sell_unit, purchase_unit, pf_bu, is_loose, hsn, reorder_bu, mrp_p, sell_p, cost_p, open_bu)
     products_spec = [
         ("Loose Sugar (Khula Cheeni)", "खुली चीनी", "cheeni, chini, shakkar, khuli cheeni, sugar", None, "STAPLE_SUGAR", 1000, "kg", "sack 50kg", 50000, 1, "1701-L", 20000, 4800, 4600, 4100, 145000),
@@ -131,9 +105,12 @@ def _seed_sample_products(
         ("Saffola Gold Cooking Oil 1L", "सफोला गोल्ड तेल 1 लीटर", "saffola oil, refined tel", "8901088123456", "STAPLE_OIL_REFINED", 1000, "pouch 1L", "box 12L", 12000, 0, "1512", 5000, 18500, 17200, 15500, 24000),
         ("Loose Toor / Arhar Dal", "खुली तूर दाल", "toor dal, arhar dal, tuvar dal, khuli dal", None, "STAPLE_DAL_TOOR", 1000, "kg", "sack 30kg", 30000, 1, "0713-L", 10000, 15500, 14800, 13200, 62000),
         ("Tata Sampann Unpolished Toor Dal 1kg", "टाटा संपन्न तूर दाल 1 किलो", "tata toor dal, arhar dal 1kg", "8904043903019", "STAPLE_DAL_TOOR", 1000, "pkt 1kg", "bundle", 20000, 0, "0713", 8000, 18500, 17200, 15200, 36000),
-        ("Loose Yellow Moong Dal", "खुली मूंग दाल", "moong dal, mung dal, peeli dal", None, "STAPLE_DAL_MOONG", 1000, "kg", "sack 30kg", 30000, 1, "0713-L", 8000, 12500, 11800, 10400, 44000),
-        ("Loose Chana Dal", "खुली चना दाल", "chana dal, gram dal", None, "STAPLE_DAL_CHANA", 1000, "kg", "sack 30kg", 30000, 1, "0713-L", 8000, 9600, 9000, 7900, 40000),
-        ("Fortune Besan 1kg", "फॉर्च्यून बेसन 1 किलो", "besan, gram flour, chana atta", "8906007282228", "STAPLE_BESAN", 1000, "pkt 1kg", "bundle", 20000, 0, "1106", 6000, 11000, 10200, 9000, 28000),
+        ("Loose Yellow Moong Dal", "खुली मूंग दाल", "moong dal, mung dal, peeli dal, khuli moong", None, "STAPLE_DAL_MOONG", 1000, "kg", "sack 30kg", 30000, 1, "0713-L", 8000, 12500, 11800, 10400, 44000),
+        ("Tata Sampann Moong Dal 1kg", "टाटा संपन्न मूंग दाल 1 किलो", "tata moong dal, packed moong dal 1kg", "8904043903026", "STAPLE_DAL_MOONG", 1000, "pkt 1kg", "bundle", 20000, 0, "0713", 6000, 15200, 14200, 12600, 24000),
+        ("Loose Chana Dal", "खुली चना दाल", "chana dal, gram dal, khuli chana dal", None, "STAPLE_DAL_CHANA", 1000, "kg", "sack 30kg", 30000, 1, "0713-L", 8000, 9600, 9000, 7900, 40000),
+        ("Tata Sampann Chana Dal 1kg", "टाटा संपन्न चना दाल 1 किलो", "tata chana dal, packed chana dal 1kg", "8904043903033", "STAPLE_DAL_CHANA", 1000, "pkt 1kg", "bundle", 20000, 0, "0713", 6000, 11800, 11000, 9600, 22000),
+        ("Loose Besan (Khula Besan)", "खुला बेसन", "khula besan, loose besan, gram flour", None, "STAPLE_BESAN", 1000, "kg", "sack 25kg", 25000, 1, "1106-L", 6000, 9500, 8800, 7600, 32000),
+        ("Fortune Besan 1kg", "फॉर्च्यून बेसन 1 किलो", "besan, gram flour, chana atta, packed besan", "8906007282228", "STAPLE_BESAN", 1000, "pkt 1kg", "bundle", 20000, 0, "1106", 6000, 11000, 10200, 9000, 28000),
         ("Tata Salt Iodized 1kg", "टाटा नमक 1 किलो", "namak, tata namak, salt 1kg", "8904043904016", "STAPLE_SALT", 1000, "pkt 1kg", "bag 25kg", 25000, 0, "2501", 10000, 2800, 2700, 2300, 65000),
         ("Tata Tea Gold 500g", "टाटा चाय गोल्ड 500 ग्राम", "chai patti, tata tea, chai 500g", "8904043905013", "STAPLE_TEA", 500, "pkt 500g", "box", 10000, 0, "0902", 4000, 31500, 29500, 26000, 18000),
         ("Brooke Bond Red Label Tea 500g", "रेड लेबल चाय 500 ग्राम", "red label, chai patti, tea 500g", "8901030701122", "STAPLE_TEA", 500, "pkt 500g", "box", 10000, 0, "0902", 4000, 29000, 27000, 24000, 16000),
@@ -147,20 +124,24 @@ def _seed_sample_products(
         ("Colgate Strong Teeth 200g", "कोलगेट टूथपेस्ट 200 ग्राम", "colgate, toothpaste, manjan", "8901314011121", "STAPLE_TOOTHPASTE", 1, "tube 200g", "box", 24, 0, "3306", 10, 12500, 11800, 10100, 42),
         ("Amul Gold Full Cream Milk 1L", "अमूल गोल्ड दूध 1 लीटर", "doodh, amul milk, full cream", "8901262010012", "STAPLE_MILK", 1000, "pouch 1L", "crate", 12000, 0, "0401", 10000, 6800, 6800, 6200, 36000),
         ("Saras Fresh Paneer 200g", "सरस ताजा पनीर 200 ग्राम", "paneer, fresh paneer", None, "STAPLE_PANEER", 200, "pkt 200g", "crate", 4000, 0, "0406", 1000, 9200, 8800, 7600, 4400),
-        ("Loose Thick Poha", "खुला मोटा पोहा", "poha, chivda, breakfast poha", None, "STAPLE_POHA", 1000, "kg", "sack 25kg", 25000, 1, "1104", 6000, 6400, 6000, 5100, 28000),
-        ("Rajdhani Suji / Rava 500g", "राजधानी सूजी 500 ग्राम", "suji, rava, sooji", "8906009880118", "STAPLE_SUJI", 500, "pkt 500g", "bundle", 10000, 0, "1103", 3000, 3800, 3500, 2900, 14000),
+        ("Loose Thick Poha", "खुला मोटा पोहा", "poha, chivda, breakfast poha, khula poha", None, "STAPLE_POHA", 1000, "kg", "sack 25kg", 25000, 1, "1104-L", 6000, 6400, 6000, 5100, 28000),
+        ("Rajdhani Packaged Poha 1kg", "राजधानी पैक्ड पोहा 1 किलो", "rajdhani poha, packed poha 1kg", "8906009880224", "STAPLE_POHA", 1000, "pkt 1kg", "bundle", 20000, 0, "1104", 5000, 8200, 7600, 6500, 18000),
+        ("Loose Suji / Rava (Khuli Suji)", "खुली सूजी / रवा", "khuli suji, loose suji, rava, sooji", None, "STAPLE_SUJI", 1000, "kg", "sack 25kg", 25000, 1, "1103-L", 5000, 5800, 5400, 4600, 24000),
+        ("Rajdhani Suji / Rava 500g", "राजधानी सूजी 500 ग्राम", "suji, rava, sooji, packed suji", "8906009880118", "STAPLE_SUJI", 500, "pkt 500g", "bundle", 10000, 0, "1103", 3000, 3800, 3500, 2900, 14000),
         ("Parle-G Gold Biscuit Family Pack", "पारले-जी बिस्कुट", "parle g, biscuit, chai biscuit", "8901719112233", "STAPLE_BISCUIT", 1, "pack", "carton", 24, 0, "1905", 12, 3000, 2900, 2400, 64),
         ("Britannia Marie Gold 250g", "ब्रिटानिया मारी गोल्ड", "marie biscuit, britannia", "8901063112233", "STAPLE_BISCUIT", 1, "pack", "carton", 24, 0, "1905", 10, 4000, 3800, 3200, 48),
         ("Maggi 2-Minute Noodles 4-Pack", "मैगी 4 पैक", "maggi, noodles, 2 minute", "8901058001122", "STAPLE_NOODLES", 1, "4-pack", "carton", 24, 0, "1902", 10, 5600, 5400, 4700, 45),
-        ("MDH Haldi Powder 200g", "एमडीएच हल्दी 200 ग्राम", "haldi, turmeric powder, masala", "8902102112233", None, 200, "box 200g", "carton", 4000, 0, "0910", 1200, 8800, 8200, 6900, 4200),
-        ("Everest Kashmiri Lal Mirch 100g", "एवरेस्ट लाल मिर्च", "mirch, chilli powder, lal mirch", "8901786112233", None, 100, "box 100g", "carton", 2000, 0, "0910", 800, 9800, 9200, 7800, 3100),
-        ("Catch Jeera Whole 200g", "कैच जीरा 200 ग्राम", "jeera, cumin seeds", "8901192112233", None, 200, "pkt 200g", "carton", 4000, 0, "0910", 1000, 14500, 13600, 11800, 2800),
-        ("Amul Butter Pasteurized 500g", "अमूल मक्खन 500 ग्राम", "makkhan, amul butter", "8901262011118", None, 500, "pack 500g", "box", 10000, 0, "0405", 2000, 29500, 28500, 25500, 6500),
+        ("MDH Haldi Powder 200g", "एमडीएच हल्दी 200 ग्राम", "haldi, turmeric powder, masala", "8902102112233", None, 1, "box 200g", "carton", 20, 0, "0910", 6, 8800, 8200, 6900, 21),
+        ("Everest Kashmiri Lal Mirch 100g", "एवरेस्ट लाल मिर्च", "mirch, chilli powder, lal mirch", "8901786112233", None, 1, "box 100g", "carton", 20, 0, "0910", 8, 9800, 9200, 7800, 31),
+        ("Catch Jeera Whole 200g", "कैच जीरा 200 ग्राम", "jeera, cumin seeds", "8901192112233", None, 1, "pkt 200g", "carton", 20, 0, "0910", 5, 14500, 13600, 11800, 14),
+        ("Amul Butter Pasteurized 500g", "अमूल मक्खन 500 ग्राम", "makkhan, amul butter", "8901262011118", None, 1, "pack 500g", "box", 20, 0, "0405", 4, 29500, 28500, 25500, 13),
         ("Vim Dishwash Bar 3-Pack", "विम बर्तन साबुन", "vim bar, bartan sabun", "8901030711114", None, 1, "3-pack", "case", 24, 0, "3402", 8, 6000, 5600, 4700, 36),
         ("Harpic Toilet Cleaner 1L", "हार्पिक 1 लीटर", "harpic, toilet cleaner", "8901396334455", None, 1, "bottle 1L", "case", 12, 0, "3402", 4, 21500, 19800, 16800, 16),
+        ("Clinic Plus Shampoo 340ml", "क्लिनिक प्लस शैम्पू 340 मिली", "shampoo, clinic plus, hair wash", "8901030880115", None, 1, "bottle 340ml", "case", 12, 0, "3305", 6, 22500, 21000, 18000, 18),
+        ("Thums Up Cold Drink 750ml", "थम्स अप 750 मिली", "thums up, cold drink, soda, coke, aerated drink", "8901764012273", None, 1, "bottle 750ml", "crate", 24, 0, "2202", 12, 4500, 4500, 3700, 30),
         ("Haldiram Aloo Bhujia 400g", "हल्दीराम आलू भुजिया", "bhujia, namkeen, haldiram", "8904063211125", None, 1, "pkt 400g", "carton", 20, 0, "1905", 8, 11000, 10200, 8600, 28),
         ("Loose Kabuli Chana", "खुला काबुली चना", "chole, kabuli chana, white chana", None, None, 1000, "kg", "sack 30kg", 30000, 1, "0713-L", 8000, 15000, 14200, 12500, 22000),
-        ("Britannia Whole Wheat Bread", "ब्राउन ब्रेड", "bread, pav, whole wheat", "8901063901122", None, 1, "loaf", "crate", 12, 0, "1905", 10, 5500, 5500, 4800, 8),  # intentionally low stock to demonstrate alert!
+        ("Britannia Whole Wheat Bread", "ब्राउन ब्रेड", "bread, pav, whole wheat", "8901063901122", None, 1, "loaf", "crate", 12, 0, "1905-B", 10, 5500, 5500, 4800, 8),  # intentionally low stock to demonstrate alert!
     ]
 
     prod_ids: dict[str, int] = {}
@@ -564,9 +545,10 @@ def _run_seed(conn: sqlite3.Connection) -> None:
     _insert_hist_bill(27, 14, [("Loose MP Sharbati Atta", 25000), ("Fortune Sunlite Refined Oil 1L", 5000), ("Loose Toor / Arhar Dal", 5000)], "upi")
     _insert_hist_bill(27, 2, [("Loose MP Sharbati Atta", 25000), ("Saras Fresh Paneer 200g", 2000)], "upi")
 
-    # 5. Today's counter bills (for realistic Daily Close on day 0)
+    # 5. Today's counter bills (for realistic Daily Close & UPI reconciliation on day 0)
     _insert_hist_bill(18, 0, [("Amul Gold Full Cream Milk 1L", 2000), ("Parle-G Gold Biscuit Family Pack", 2)], "cash")
     _insert_hist_bill(19, 0, [("Saras Fresh Paneer 200g", 400), ("Maggi 2-Minute Noodles 4-Pack", 1)], "upi")
+    _insert_hist_bill(20, 0, [("Loose Sugar (Khula Cheeni)", 2000), ("Loose Thick Poha", 1000)], "upi")
 
     # Add an older 35-day-old udhaar bill + partial payment so Udhaar Aging spans 0-15, 16-30, and 30+ buckets
     _insert_hist_bill(1, 36, [("Madhur Pure Sugar 5kg", 5000), ("Amul Pure Desi Ghee 1L", 1000)], "udhaar")

@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from ..services import gst_export
+from ..models import UpiManualMatchRequest
+from ..services import gst_export, upi_reconcile
 from .deps import get_db, require_owner
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports-gst"])
@@ -39,6 +40,59 @@ def download_tally_xml(period: str | None = None, conn: sqlite3.Connection = Dep
         media_type="application/xml",
         headers={"Content-Disposition": 'attachment; filename="KiranaPulse-Tally-Vouchers.xml"'},
     )
+
+
+@router.get("/upi-reconciliation")
+def get_upi_reconciliation(
+    date: str | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(require_owner),
+):
+    return upi_reconcile.get_upi_reconciliation_report(conn, date)
+
+
+@router.post("/upi-reconciliation/import")
+async def import_upi_reconciliation_statement(
+    file: UploadFile = File(...),
+    date: str = Form(""),
+    dry_run: bool = Form(True),
+    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(require_owner),
+):
+    from datetime import datetime, timezone
+
+    target_date = date.strip()[:10] or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    content = await file.read()
+    try:
+        return upi_reconcile.reconcile_upi_statement(
+            conn,
+            target_date=target_date,
+            filename=file.filename or "upi-statement.csv",
+            content=content,
+            by_user_id=user["id"],
+            dry_run=dry_run,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/upi-reconciliation/manual-match")
+def manual_match_upi(
+    req: UpiManualMatchRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(require_owner),
+):
+    try:
+        return upi_reconcile.manual_match_upi_payment(
+            conn,
+            payment_id=req.payment_id,
+            utr=req.utr,
+            reconciled=req.reconciled,
+            note=req.note,
+            by_user_id=user["id"],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/audit-log")

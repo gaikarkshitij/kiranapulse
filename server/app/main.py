@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import APP_VERSION, WEB_DIST_DIR, ensure_directories
 from .db import db_session, init_db
-from .routers import ai, auth_store, billing, catalog, households, replenishment, reports
+from .routers import ai, auth_store, billing, catalog, households, imports, replenishment, reports
 from .seed import seed_if_empty
 
 
@@ -42,6 +42,7 @@ app.include_router(auth_store.router)
 app.include_router(catalog.router)
 app.include_router(billing.router)
 app.include_router(households.router)
+app.include_router(imports.router)
 app.include_router(replenishment.router)
 app.include_router(reports.router)
 app.include_router(ai.router)

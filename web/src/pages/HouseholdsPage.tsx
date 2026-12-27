@@ -13,10 +13,12 @@ import {
   ShieldAlert,
   ShoppingCart,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
+import { BulkImportModal } from '@/components/BulkImportModal';
 import {
   GlassButton,
   GlassCard,
@@ -51,6 +53,7 @@ export const HouseholdsPage: React.FC<HouseholdsPageProps> = ({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
   const [receiptModalBill, setReceiptModalBill] = useState<any | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState({
@@ -290,17 +293,30 @@ export const HouseholdsPage: React.FC<HouseholdsPageProps> = ({
             Digital Bahi-Khata · Multi-phone household ledger, instant WhatsApp UPI reminders &amp; lawful DPDP erasure
           </div>
         </div>
-        <GlassButton
-          id="btn-add-household"
-          size="md"
-          material="tinted"
-          className="bg-[#175CD3] text-white"
-          icon={<UserPlus />}
-          iconPosition="start"
-          onClick={() => setAddOpen(true)}
-        >
-          Add Customer
-        </GlassButton>
+        <div className="row-flex">
+          {activeRole === 'owner' && (
+            <GlassButton
+              size="md"
+              material="clear"
+              icon={<Upload />}
+              iconPosition="start"
+              onClick={() => setImportOpen(true)}
+            >
+              Import Excel / CSV
+            </GlassButton>
+          )}
+          <GlassButton
+            id="btn-add-household"
+            size="md"
+            material="tinted"
+            className="bg-[#175CD3] text-white"
+            icon={<UserPlus />}
+            iconPosition="start"
+            onClick={() => setAddOpen(true)}
+          >
+            Add Customer
+          </GlassButton>
+        </div>
       </div>
 
       {/* Unboxed Liquid Glass KPI Strip */}
@@ -908,6 +924,16 @@ export const HouseholdsPage: React.FC<HouseholdsPageProps> = ({
       <ReceiptModal
         bill={receiptModalBill}
         onClose={() => setReceiptModalBill(null)}
+        onNotify={onNotify}
+      />
+      <BulkImportModal
+        open={importOpen}
+        mode="udhaar"
+        onClose={() => setImportOpen(false)}
+        onImported={() => {
+          loadList();
+          loadSummary();
+        }}
         onNotify={onNotify}
       />
     </div>

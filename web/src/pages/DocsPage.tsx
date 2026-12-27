@@ -131,13 +131,13 @@ export const DocsPage: React.FC<DocsPageProps> = ({
               </p>
               <ul className="docs-list">
                 <li>
-                  <strong>Instant Demo Store (No Sign-In):</strong> Explore <em>Sharma Kirana &amp; General Store (Jaipur)</em> pre-loaded with 46 Indian grocery SKUs, 30 regular families, and 150 days of realistic billing &amp; holdout history.
+                  <strong>Instant Demo Store (No Sign-In):</strong> Explore <em>Sharma Kirana &amp; General Store (Jaipur)</em> pre-loaded with 53 Indian grocery SKUs, 30 regular families, and 150 days of realistic billing &amp; holdout history.
                 </li>
                 <li>
                   <strong>Your Own Kirana Store Account (Sign in with Google):</strong> Click <strong>Sign In / New Store</strong> in the top-right corner (or the store switcher card in the sidebar) to sign in with Google, enter your store name, GST mode, state code, and UPI VPA, and launch your own isolated store workspace.
                 </li>
                 <li>
-                  <strong>Starter Catalog Toggle:</strong> Turn ON <em>Pre-load 46 Indian Kirana Starter SKUs</em> when creating a new store to immediately get Atta, Rice, Sugar, Dal, Mustard Oil, Tea, Ghee, Detergents &amp; GST 2.0 HSN slabs — while starting with clean ₹0 bills and 0 demo customers.
+                  <strong>Starter Catalog Toggle:</strong> Turn ON <em>Pre-load 53 Indian Kirana Starter SKUs</em> when creating a new store to immediately get Atta, Rice, Sugar, Dal, Mustard Oil, Tea, Ghee, Detergents &amp; GST 2.0 HSN slabs — while starting with clean ₹0 bills and 0 demo customers.
                 </li>
                 <li>
                   <strong>Counter Role PINs:</strong> Each store has an <strong>Owner PIN</strong> (default <code>1234</code>, full access) and a <strong>Counter Helper PIN</strong> (default <code>0000</code>, restricted to POS billing &amp; WhatsApp Queue; backend API enforces <code>403 Forbidden</code> on GST reports, Settings, and Customer Erasure).

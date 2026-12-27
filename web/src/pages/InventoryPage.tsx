@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Plus, Search, SlidersHorizontal, Sparkles, Truck, X } from 'lucide-react';
+import { AlertCircle, Plus, Search, SlidersHorizontal, Sparkles, Truck, Upload, X } from 'lucide-react';
+import { BulkImportModal } from '@/components/BulkImportModal';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { apiFetch } from '@/lib/api';
@@ -10,13 +11,17 @@ interface InventoryPageProps {
   onNotify: (msg: string, kind?: 'info' | 'success' | 'error') => void;
 }
 
+type InventoryFilter = 'all' | 'loose' | 'packed' | 'low';
+
 export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNotify }) => {
   const [products, setProducts] = useState<any[]>([]);
   const [stapleGroups, setStapleGroups] = useState<any[]>([]);
+  const [taxRates, setTaxRates] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
   const [q, setQ] = useState('');
-  const [lowOnly, setLowOnly] = useState(false);
+  const [invFilter, setInvFilter] = useState<InventoryFilter>('all');
+  const [importOpen, setImportOpen] = useState(false);
 
   const [addOpen, setAddOpen] = useState(false);
   const [skuForm, setSkuForm] = useState({
@@ -54,14 +59,21 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
 
   async function load() {
     try {
-      const [pRes, sgRes, sRes, puRes] = await Promise.all([
-        apiFetch(`/api/v1/products?q=${encodeURIComponent(q)}&low_stock_only=${lowOnly}&limit=100`),
+      const params = new URLSearchParams({ q, limit: '200' });
+      if (invFilter === 'low') params.set('low_stock_only', 'true');
+      if (invFilter === 'loose') params.set('is_loose', 'true');
+      if (invFilter === 'packed') params.set('is_loose', 'false');
+
+      const [pRes, sgRes, trRes, sRes, puRes] = await Promise.all([
+        apiFetch(`/api/v1/products?${params.toString()}`),
         apiFetch('/api/v1/staple-groups'),
+        apiFetch('/api/v1/tax-rates'),
         apiFetch('/api/v1/suppliers'),
         apiFetch('/api/v1/purchases'),
       ]);
       setProducts(pRes.products || []);
       setStapleGroups(sgRes.staple_groups || []);
+      setTaxRates(trRes.tax_rates || []);
       setSuppliers(sRes.suppliers || []);
       setPurchases(puRes.purchases || []);
       if (!purForm.product_id && pRes.products?.length) {
@@ -74,7 +86,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
 
   useEffect(() => {
     load();
-  }, [q, lowOnly]);
+  }, [q, invFilter]);
 
   async function autoClassify() {
     if (!skuForm.name.trim()) return;
@@ -188,11 +200,20 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
         <div>
           <h1>Inventory, GST 2.0 SKUs &amp; Supplier Purchases</h1>
           <div className="page-subtitle">
-            Stock derived strictly from immutable movements · Loose unbranded (0%) vs packaged (5%/18%) share canonical staple groups
+            GST 2.0 slabs (0% / 5% / 18% / 40%) · Loose unbranded (0%) vs pre-packaged (5%) share canonical staple groups
           </div>
         </div>
         {activeRole === 'owner' && (
           <div className="row-flex">
+            <GlassButton
+              size="md"
+              material="clear"
+              icon={<Upload />}
+              iconPosition="start"
+              onClick={() => setImportOpen(true)}
+            >
+              Import Excel / CSV
+            </GlassButton>
             <GlassButton
               size="md"
               material="tinted"
@@ -218,7 +239,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
       </div>
 
       <div className="surface surface-pad mb-4">
-        <div className="row-flex mb-3 justify-between">
+        <div className="row-flex mb-3 flex-wrap justify-between gap-2">
           <GlassInput
             size="md"
             start={<Search />}
@@ -227,14 +248,16 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
             onChange={(e) => setQ(e.target.value)}
             className="w-full max-w-sm"
           />
-          <GlassTabs<'all' | 'low'>
+          <GlassTabs<InventoryFilter>
             aria-label="Stock Filter"
             size="md"
-            value={lowOnly ? 'low' : 'all'}
-            onValueChange={(v) => setLowOnly(v === 'low')}
+            value={invFilter}
+            onValueChange={setInvFilter}
             options={[
-              { value: 'all', label: `All SKUs (${products.length})` },
-              { value: 'low', label: 'Low Stock Only', icon: <AlertCircle size={14} /> },
+              { value: 'all', label: `All (${products.length})` },
+              { value: 'loose', label: 'Loose (0%)' },
+              { value: 'packed', label: 'Packed' },
+              { value: 'low', label: 'Low Stock', icon: <AlertCircle size={14} /> },
             ]}
           />
         </div>
@@ -255,12 +278,18 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
               {products.map((p) => {
                 const low = p.stock_bu <= p.reorder_level_bu;
                 const b = p.batches?.[0];
+                const gstPct = (p.gst_rate_bp / 100).toFixed(0);
                 return (
                   <tr key={p.id}>
                     <td>
-                      <strong>{p.name}</strong>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <strong>{p.name}</strong>
+                        <span className={`badge ${p.is_loose ? 'badge-green' : ''}`} style={{ fontSize: '0.68rem', padding: '1px 7px' }}>
+                          {p.is_loose ? 'Loose' : 'Packed'}
+                        </span>
+                      </div>
                       <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
-                        {p.hindi_name} {p.barcode ? `· ${p.barcode}` : '· Loose / Unbarcoded'}
+                        {p.hindi_name} {p.barcode ? `· ${p.barcode}` : '· Unbarcoded'}
                       </div>
                     </td>
                     <td>
@@ -272,8 +301,18 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
                     </td>
                     <td>
                       <span className="mono">{p.hsn}</span>{' '}
-                      <span className={`badge ${p.gst_rate_bp === 0 ? 'badge-green' : ''}`}>
-                        {(p.gst_rate_bp / 100).toFixed(0)}% GST
+                      <span
+                        className={`badge ${
+                          p.gst_rate_bp === 0
+                            ? 'badge-green'
+                            : p.gst_rate_bp >= 4000
+                              ? 'badge-red'
+                              : p.gst_rate_bp >= 1800
+                                ? 'badge-amber'
+                                : 'badge-blue'
+                        }`}
+                      >
+                        {gstPct}% GST
                       </span>
                     </td>
                     <td className="mono">
@@ -367,8 +406,28 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
                   </select>
                 </div>
                 <div>
-                  <label className="field-label">HSN Code</label>
-                  <input className="input mono" value={skuForm.hsn} onChange={(e) => setSkuForm({ ...skuForm, hsn: e.target.value })} />
+                  <label className="field-label">HSN &amp; GST 2.0 Slab</label>
+                  <select
+                    className="select mono"
+                    value={taxRates.some((r) => r.hsn === skuForm.hsn) ? skuForm.hsn : '__custom__'}
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom__') {
+                        const hsn = e.target.value;
+                        setSkuForm((prev) => ({
+                          ...prev,
+                          hsn,
+                          is_loose: hsn.endsWith('-L') ? true : prev.is_loose,
+                        }));
+                      }
+                    }}
+                  >
+                    {taxRates.map((tr) => (
+                      <option key={tr.hsn} value={tr.hsn}>
+                        {tr.hsn} ({(tr.rate_bp / 100).toFixed(0)}%) — {tr.description}
+                      </option>
+                    ))}
+                    <option value="__custom__">Custom HSN: {skuForm.hsn}</option>
+                  </select>
                 </div>
                 <div>
                   <label className="field-label">Hinglish / Hindi Aliases</label>
@@ -396,8 +455,22 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
               </div>
 
               <label className="row-flex" style={{ fontSize: 'var(--fs-sm)' }}>
-                <input type="checkbox" checked={skuForm.is_loose} onChange={(e) => setSkuForm({ ...skuForm, is_loose: e.target.checked })} />
-                <span>Sold loose by weight/amount</span>
+                <input
+                  type="checkbox"
+                  checked={skuForm.is_loose}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setSkuForm((prev) => {
+                      const base = prev.hsn.replace(/-L$/, '');
+                      const looseCandidate = `${base}-L`;
+                      const hasLoose = taxRates.some((r) => r.hsn === looseCandidate);
+                      const hasPacked = taxRates.some((r) => r.hsn === base);
+                      const nextHsn = checked && hasLoose ? looseCandidate : !checked && hasPacked ? base : prev.hsn;
+                      return { ...prev, is_loose: checked, hsn: nextHsn };
+                    });
+                  }}
+                />
+                <span>Sold loose / unbranded (auto-selects 0% GST HSN when available)</span>
               </label>
 
               <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
@@ -407,6 +480,14 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
           </div>
         </div>
       )}
+
+      <BulkImportModal
+        open={importOpen}
+        mode="products"
+        onClose={() => setImportOpen(false)}
+        onImported={load}
+        onNotify={onNotify}
+      />
 
       {/* Stock Adjustment Modal */}
       {adjustTarget && (

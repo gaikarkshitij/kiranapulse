@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
-from ..models import CreateBillRequest, CreateReturnRequest, ParkBillRequest
+from ..models import CreateBillRequest, CreateReturnRequest, ParkBillRequest, UpiPaymentUpdateRequest
 from ..services import billing, gst_export, receipt
 from .deps import get_current_user, get_db, require_owner
 
@@ -39,8 +39,14 @@ def list_bills(
                u.name AS cashier_name,
                (SELECT phone FROM household_phones hp WHERE hp.household_id = b.household_id AND hp.is_primary = 1 LIMIT 1) AS buyer_phone,
                (SELECT COUNT(*) FROM bill_lines bl WHERE bl.bill_id = b.id) AS line_count,
+               (SELECT COUNT(*) FROM bill_lines bl WHERE bl.bill_id = b.id AND bl.tax_rate_bp > 0) AS taxable_line_count,
+               (SELECT COUNT(*) FROM bill_lines bl WHERE bl.bill_id = b.id AND bl.tax_rate_bp = 0) AS exempt_line_count,
                (SELECT COUNT(*) FROM returns r WHERE r.original_bill_id = b.id) AS return_count,
-               COALESCE((SELECT SUM(r.total_paise) FROM returns r WHERE r.original_bill_id = b.id), 0) AS returned_total_paise
+               COALESCE((SELECT SUM(r.total_paise) FROM returns r WHERE r.original_bill_id = b.id), 0) AS returned_total_paise,
+               (SELECT p.id FROM payments p WHERE p.bill_id = b.id AND p.mode = 'upi' ORDER BY p.id DESC LIMIT 1) AS upi_payment_id,
+               COALESCE((SELECT p.upi_ref FROM payments p WHERE p.bill_id = b.id AND p.mode = 'upi' ORDER BY p.id DESC LIMIT 1), '') AS upi_ref,
+               COALESCE((SELECT p.utr FROM payments p WHERE p.bill_id = b.id AND p.mode = 'upi' ORDER BY p.id DESC LIMIT 1), '') AS upi_utr,
+               COALESCE((SELECT p.reconciled FROM payments p WHERE p.bill_id = b.id AND p.mode = 'upi' ORDER BY p.id DESC LIMIT 1), 0) AS upi_reconciled
         FROM bills b
         LEFT JOIN households h ON h.id = b.household_id
         LEFT JOIN users u ON u.id = b.by_user_id
@@ -58,9 +64,13 @@ def list_bills(
                     SELECT 1 FROM household_phones hp
                     WHERE hp.household_id = b.household_id AND hp.phone LIKE ?
                 )
+                OR EXISTS (
+                    SELECT 1 FROM payments p
+                    WHERE p.bill_id = b.id AND p.mode = 'upi' AND (p.utr LIKE ? OR p.upi_ref LIKE ?)
+                )
             )
         """
-        params.extend([like, like, like, like])
+        params.extend([like, like, like, like, like, like])
 
     if mode == "cash":
         sql += " AND b.cash_paise > 0 AND b.upi_paise = 0 AND b.udhaar_paise = 0"
@@ -82,7 +92,17 @@ def list_bills(
 
     sql += " ORDER BY b.created_at DESC, b.id DESC LIMIT ?"
     params.append(limit)
-    rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+    rows = []
+    for r in conn.execute(sql, params).fetchall():
+        item = dict(r)
+        synth_lines = ([{"tax_rate_bp": 500}] if item.get("taxable_line_count", 0) > 0 else []) + (
+            [{"tax_rate_bp": 0}] if item.get("exempt_line_count", 0) > 0 else []
+        )
+        item.update(billing.compute_bill_document_meta(item["tax_mode"], synth_lines, item.get("buyer_gstin_snapshot")))
+        item["upi_reconciled"] = bool(item.get("upi_reconciled"))
+        if item.get("upi_paise", 0) > 0 and not item.get("upi_ref"):
+            item["upi_ref"] = item["bill_no"]
+        rows.append(item)
 
     totals = conn.execute(
         """
@@ -111,6 +131,40 @@ def get_bill_endpoint(bill_id: int, conn: sqlite3.Connection = Depends(get_db)):
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+@router.patch("/bills/{bill_id}/upi-ref")
+def update_bill_upi_ref(
+    bill_id: int,
+    req: UpiPaymentUpdateRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    pay = conn.execute(
+        "SELECT id, upi_ref, utr, reconciled FROM payments WHERE bill_id = ? AND mode = 'upi' ORDER BY id DESC LIMIT 1",
+        (bill_id,),
+    ).fetchone()
+    if not pay:
+        raise HTTPException(status_code=404, detail="No UPI payment found on this bill.")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    clean_utr = req.utr.strip()[:40]
+    clean_ref = (req.upi_ref.strip()[:40] if req.upi_ref is not None else pay["upi_ref"])
+    reconciled = (1 if req.reconciled else 0) if req.reconciled is not None else (1 if clean_utr else int(pay["reconciled"]))
+    conn.execute(
+        """
+        UPDATE payments
+        SET upi_ref = ?, utr = ?, reconciled = ?,
+            reconciled_at = CASE WHEN ? = 1 THEN COALESCE(reconciled_at, ?) ELSE NULL END,
+            reconciled_note = CASE WHEN ? != '' THEN ? ELSE reconciled_note END
+        WHERE id = ?
+        """,
+        (clean_ref, clean_utr, reconciled, reconciled, now, req.note.strip(), req.note.strip(), pay["id"]),
+    )
+    conn.execute(
+        "INSERT INTO audit_log (entity, entity_id, action, after_json, at, by_user_id) VALUES ('payment', ?, 'upi_utr_update', ?, ?, ?)",
+        (str(pay["id"]), json.dumps({"bill_id": bill_id, "utr": clean_utr, "upi_ref": clean_ref, "reconciled": bool(reconciled)}), now, user["id"]),
+    )
+    return billing.get_bill_detail(conn, bill_id)
+
+
 @router.get("/bills/{bill_id}/upi-qr.svg")
 def get_bill_upi_qr(bill_id: int, amount_paise: int | None = None, conn: sqlite3.Connection = Depends(get_db)):
     try:
@@ -119,15 +173,23 @@ def get_bill_upi_qr(bill_id: int, amount_paise: int | None = None, conn: sqlite3
         raise HTTPException(status_code=404, detail=str(exc))
     vpa = bill["store"].get("upi_vpa") or "sharmakirana@okaxis"
     amt = amount_paise or (bill["upi_paise"] if bill["upi_paise"] > 0 else bill["total_paise"])
-    uri = billing.build_upi_uri(vpa, bill["store"]["name"], amt, bill["bill_no"])
+    tr_ref = bill.get("upi_ref") or bill["bill_no"]
+    uri = billing.build_upi_uri(vpa, bill["store"]["name"], amt, f"Bill {bill['bill_no']}", tr_ref=tr_ref)
     svg = billing.build_upi_qr_svg(uri)
     return Response(content=svg, media_type="image/svg+xml")
 
 
 @router.get("/upi-preview-qr.svg")
-def preview_upi_qr(amount_paise: int, note: str = "KiranaPulse", conn: sqlite3.Connection = Depends(get_db)):
+def preview_upi_qr(
+    amount_paise: int,
+    note: str = "KiranaPulse",
+    tr: str = "",
+    conn: sqlite3.Connection = Depends(get_db),
+):
     store = conn.execute("SELECT name, upi_vpa FROM store WHERE id = 1").fetchone()
-    uri = billing.build_upi_uri(store["upi_vpa"] or "sharmakirana@okaxis", store["name"], max(100, amount_paise), note)
+    ref = tr.strip()[:35] or note.strip()[:35]
+    tn = f"Ref {ref}" if tr.strip() else note
+    uri = billing.build_upi_uri(store["upi_vpa"] or "sharmakirana@okaxis", store["name"], max(100, amount_paise), tn, tr_ref=ref)
     svg = billing.build_upi_qr_svg(uri)
     return Response(content=svg, media_type="image/svg+xml")
 
