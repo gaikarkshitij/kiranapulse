@@ -224,7 +224,7 @@ const english: HomeCopy = {
       {
         title: 'Create your free store',
         desc:
-          'Sign in with Google and fill in your shop details. Start with 53 common items already added — loose & packed atta, dal, oil, soap — or import your own Excel/CSV.',
+          'Sign in with Email & Password or Google and fill in your shop name. Start with 53 common items already added — loose & packed atta, dal, oil, soap — or import your own Excel/CSV.',
       },
       {
         title: 'Bill, collect, relax',
@@ -241,7 +241,7 @@ const english: HomeCopy = {
       {
         title: 'On the free web portal',
         desc:
-          'Your Google login and shop profile are saved in Google Cloud. During early access, bills and customer lists are kept on our server and can be reset when it restarts — so take a backup from Settings regularly.',
+          'Your login (Email/Password or Google) and shop profile are saved in Google Cloud. During early access, bills and customer lists are kept on our server and can be reset when it restarts — so take a backup from Settings regularly.',
       },
       {
         title: 'On your own shop computer',
@@ -276,7 +276,7 @@ const english: HomeCopy = {
         name: 'Web portal',
         price: '₹0 during early access',
         who: 'For the first 100 kirana shops',
-        points: ['Your own store with Google sign-in', 'Run more than one shop', 'Help over GitHub'],
+        points: ['Your own shop with Email or Google sign-in', 'Run more than one shop', 'Help over GitHub'],
         cta: 'Create free store',
       },
       {
@@ -322,7 +322,7 @@ const english: HomeCopy = {
       {
         q: 'How is GST handled?',
         a:
-          'When you set up your shop you choose your GST type — not registered, composition, or regular. KiranaPulse adds the right GST to each bill and prepares the monthly reports your CA asks for. Please confirm your GST type with your CA.',
+          'All items are billed at MRP or a discount — GST is never added extra on top of the customer price. When you set up your shop you choose your GST type (not registered, composition, or regular), and for regular GST shops KiranaPulse calculates the GST already included inside MRP to prepare the monthly GSTR-1 / Tally reports your CA asks for.',
       },
       {
         q: 'Can I bring in my existing stock and udhaar?',
@@ -482,7 +482,7 @@ const hindi: HomeCopy = {
       {
         title: 'अपनी मुफ़्त दुकान बनाइए',
         desc:
-          'Google से साइन इन करें और दुकान की जानकारी भरें। 53 आम सामान (खुला और पैक्ड आटा, दाल, तेल, साबुन) पहले से जुड़े मिलेंगे — या अपनी Excel/CSV शीट अपलोड करें।',
+          'Email व पासवर्ड या Google से साइन इन करें और दुकान का नाम भरें। 53 आम सामान (खुला और पैक्ड आटा, दाल, तेल, साबुन) पहले से जुड़े मिलेंगे — या अपनी Excel/CSV शीट अपलोड करें।',
       },
       {
         title: 'बिल बनाइए, उधार वसूलिए, आराम कीजिए',
@@ -498,7 +498,7 @@ const hindi: HomeCopy = {
       {
         title: 'मुफ़्त वेब पोर्टल पर',
         desc:
-          'आपका Google लॉगिन और दुकान की प्रोफ़ाइल Google Cloud में सुरक्षित रहती है। शुरुआती दौर में बिल और ग्राहक सूची हमारे सर्वर पर रहती है और सर्वर रीस्टार्ट होने पर मिट सकती है — इसलिए Settings से नियमित बैकअप लें।',
+          'आपका Email/Google लॉगिन और दुकान की प्रोफ़ाइल Google Cloud में सुरक्षित रहती है। शुरुआती दौर में बिल और ग्राहक सूची हमारे सर्वर पर रहती है और सर्वर रीस्टार्ट होने पर मिट सकती है — इसलिए Settings से नियमित बैकअप लें।',
       },
       {
         title: 'अपनी दुकान के कंप्यूटर पर',
@@ -533,7 +533,7 @@ const hindi: HomeCopy = {
         name: 'वेब पोर्टल',
         price: 'शुरुआती दौर में ₹0',
         who: 'पहली 100 किराना दुकानों के लिए',
-        points: ['Google साइन-इन के साथ अपनी दुकान', 'एक से ज़्यादा दुकान चलाएँ', 'GitHub पर मदद'],
+        points: ['Email या Google साइन-इन के साथ अपनी दुकान', 'एक से ज़्यादा दुकान चलाएँ', 'GitHub पर मदद'],
         cta: 'मुफ़्त दुकान बनाएँ',
       },
       {
@@ -579,7 +579,7 @@ const hindi: HomeCopy = {
       {
         q: 'GST कैसे संभाला जाता है?',
         a:
-          'दुकान बनाते समय आप अपना GST प्रकार चुनते हैं — पंजीकृत नहीं, कंपोज़िशन, या रेगुलर। KiranaPulse हर बिल में सही GST जोड़ता है और CA के लिए महीने की रिपोर्ट तैयार करता है। अपना GST प्रकार CA से ज़रूर पक्का करें।',
+          'सभी सामान हमेशा MRP या छूट पर ही बिल होते हैं — ग्राहक से GST अलग से कभी नहीं जोड़ा जाता। दुकान बनाते समय आप अपना GST प्रकार चुनते हैं (पंजीकृत नहीं, कंपोज़िशन, या रेगुलर), और रेगुलर दुकानों के लिए KiranaPulse MRP में पहले से शामिल GST निकालकर CA के लिए मासिक GSTR-1 / Tally रिपोर्ट तैयार कर देता है।',
       },
       {
         q: 'क्या मैं अपना पुराना स्टॉक और उधार ला सकता हूँ?',
@@ -738,7 +738,7 @@ const hinglish: HomeCopy = {
       {
         title: 'Apni free dukaan banaiye',
         desc:
-          'Google se sign in karein aur dukaan ki details bharein. 53 common items (khula aur packed atta, dal, tel, sabun) pehle se jude milenge — ya apni Excel/CSV sheet upload karein.',
+          'Email aur password ya Google se sign in karein aur dukaan ka naam bharein. 53 common items (khula aur packed atta, dal, tel, sabun) pehle se jude milenge — ya apni Excel/CSV sheet upload karein.',
       },
       {
         title: 'Bill banaiye, udhaar vasooliye, aaram kijiye',
@@ -754,7 +754,7 @@ const hinglish: HomeCopy = {
       {
         title: 'Free web portal par',
         desc:
-          'Aapka Google login aur dukaan ki profile Google Cloud mein safe rehti hai. Early access mein bill aur customer list hamare server par rehti hai aur server restart hone par mit sakti hai — isliye Settings se regular backup lein.',
+          'Aapka Email/Google login aur dukaan ki profile Google Cloud mein safe rehti hai. Early access mein bill aur customer list hamare server par rehti hai aur server restart hone par mit sakti hai — isliye Settings se regular backup lein.',
       },
       {
         title: 'Apni dukaan ke computer par',
@@ -789,7 +789,7 @@ const hinglish: HomeCopy = {
         name: 'Web portal',
         price: 'Early access mein ₹0',
         who: 'Pehli 100 kirana dukaanon ke liye',
-        points: ['Google sign-in ke saath apni dukaan', 'Ek se zyada dukaan chalayein', 'GitHub par madad'],
+        points: ['Email ya Google sign-in ke saath apni dukaan', 'Ek se zyada dukaan chalayein', 'GitHub par madad'],
         cta: 'Free dukaan banayein',
       },
       {
@@ -835,7 +835,7 @@ const hinglish: HomeCopy = {
       {
         q: 'GST kaise handle hota hai?',
         a:
-          'Dukaan banate waqt aap apna GST type chunte hain — registered nahi, composition, ya regular. KiranaPulse har bill mein sahi GST jodta hai aur CA ke liye mahine ki report taiyaar karta hai. Apna GST type CA se zaroor confirm karein.',
+          'Sabhi samaan hamesha MRP ya discount par hi bill hote hain — grahak par GST alag se kabhi nahi lagta. Dukaan banate waqt aap apna GST type chunte hain (registered nahi, composition, ya regular), aur regular dukaanon ke liye KiranaPulse MRP ke andar shaamil GST nikaal kar CA ke liye mahine ki GSTR-1 / Tally report taiyaar karta hai.',
       },
       {
         q: 'Kya main apna purana stock aur udhaar la sakta hoon?',

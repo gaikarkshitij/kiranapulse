@@ -329,3 +329,86 @@ def test_upi_bill_reference_utr_and_day_end_reconciliation(client, isolated_env)
     )
     assert upd.status_code == 200
     assert upd.json()["upi_utr"] == "636120002299"
+
+
+def test_mrp_only_no_extra_gst_charged(client, isolated_env):
+    # 1. Every seeded SKU must satisfy sell_price <= MRP
+    all_prods = client.get("/api/v1/products?limit=200").json()["products"]
+    assert len(all_prods) >= 53
+    for prod in all_prods:
+        for b in prod.get("batches") or []:
+            assert b["sell_price_paise"] <= b["mrp_paise"], (
+                f"{prod['name']} sell_price {b['sell_price_paise']} exceeds MRP {b['mrp_paise']}"
+            )
+
+    # 2. Creating a product with sell_price > MRP must be rejected (HTTP 400)
+    bad_prod = client.post(
+        "/api/v1/products",
+        json={
+            "name": "Overpriced Biscuit",
+            "hsn": "1905",
+            "base_qty_bu": 1,
+            "sell_unit": "pkt",
+            "mrp_paise": 2000,
+            "sell_price_paise": 2500,
+        },
+        headers={"X-User-Id": "1"},
+    )
+    assert bad_prod.status_code == 400
+    assert "MRP" in bad_prod.json()["detail"]
+
+    # 3. Bulk CSV import must reject rows where sell_price > MRP
+    bad_csv = b"name,hsn,sell_unit,mrp,sell_price\nOverpriced Soap,3401,pcs,40,45\nDiscounted Soap,3401,pcs,40,38\n"
+    imp = client.post(
+        "/api/v1/import/products",
+        files={"file": ("mrp_check.csv", bad_csv, "text/csv")},
+        data={"dry_run": "true"},
+        headers={"X-User-Id": "1"},
+    )
+    assert imp.status_code == 200
+    ij = imp.json()
+    assert ij["summary"]["errors"] == 1
+    assert ij["summary"]["to_create"] == 1
+    assert any("MRP" in e for e in ij["rows"][0]["errors"])
+
+    # 4. Billing above MRP via unit_price_paise_override must be rejected (HTTP 400)
+    sugar = client.get("/api/v1/products?q=madhur+sugar+1kg").json()["products"][0]
+    mrp = sugar["batches"][0]["mrp_paise"]
+    sell = sugar["batches"][0]["sell_price_paise"]
+    assert sell < mrp  # Madhur Sugar 1kg is discounted below MRP
+
+    over_bill = client.post(
+        "/api/v1/bills",
+        json={
+            "lines": [
+                {
+                    "product_id": sugar["id"],
+                    "qty_bu": sugar["base_qty_bu"],
+                    "unit_price_paise_override": mrp + 500,
+                }
+            ],
+            "cash_paise": mrp + 500,
+        },
+    )
+    assert over_bill.status_code == 400
+    assert "MRP" in over_bill.json()["detail"]
+
+    # 5. Billing at discounted price charges customer EXACTLY sell price (NEVER sell + GST!)
+    ok_bill = client.post(
+        "/api/v1/bills",
+        json={
+            "lines": [{"product_id": sugar["id"], "qty_bu": sugar["base_qty_bu"]}],
+            "cash_paise": sell,
+        },
+    )
+    assert ok_bill.status_code == 200
+    bj = ok_bill.json()
+    assert bj["total_paise"] == sell
+    assert bj["subtotal_paise"] + bj["tax_paise"] == sell
+    assert bj["tax_paise"] > 0  # Back-calculated inclusive GST for CA reports
+    assert bj["mrp_total_paise"] == mrp
+    assert bj["item_discount_paise"] == mrp - sell
+    assert bj["total_savings_paise"] == mrp - sell
+    assert "Incl. of all taxes" in bj["whatsapp_text"]
+    assert "never charged extra" in bj["whatsapp_text"]
+

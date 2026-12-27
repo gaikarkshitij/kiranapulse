@@ -114,6 +114,7 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
   const [discountRupees, setDiscountRupees] = useState('0');
   const [scaleGrams, setScaleGrams] = useState(1250);
   const [serialConnected, setSerialConnected] = useState(false);
+  const [showScale, setShowScale] = useState(false);
 
   // Modals & Popovers
   const [batchPickerProd, setBatchPickerProd] = useState<any | null>(null);
@@ -278,23 +279,41 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
     [products, query, category],
   );
 
-  // Totals math (exact parity with backend)
+  // Totals math (MRP / discount only — GST is always inclusive in MRP, never added extra on customer)
   const totals = useMemo(() => {
     let subtotalPaise = 0;
     let taxPaise = 0;
+    let mrpTotalPaise = 0;
+    let grossTotalPaise = 0;
     const isRegularGst = store?.tax_mode === 'regular';
     for (const line of cart) {
       const gross = line.amount_paise_mode ?? Math.round((line.qty_bu * line.unit_price_paise) / line.base_qty_bu);
+      const effMrp = Math.max(line.mrp_paise || 0, line.unit_price_paise);
+      const lineMrp = Math.max(gross, Math.round((line.qty_bu * effMrp) / line.base_qty_bu));
       const rateBp = isRegularGst ? line.gst_rate_bp : 0;
       const tax = rateBp > 0 ? Math.round((gross * rateBp) / (10000 + rateBp)) : 0;
       subtotalPaise += gross - tax;
       taxPaise += tax;
+      mrpTotalPaise += lineMrp;
+      grossTotalPaise += gross;
     }
+    const itemDiscountPaise = Math.max(0, mrpTotalPaise - grossTotalPaise);
     const discPaise = Math.max(0, Math.round(Number(discountRupees || 0) * 100));
-    const raw = Math.max(0, subtotalPaise + taxPaise - discPaise);
+    const totalSavingsPaise = itemDiscountPaise + discPaise;
+    const raw = Math.max(0, grossTotalPaise - discPaise);
     const totalPaise = Math.round(raw / 100) * 100;
     const roundoffPaise = totalPaise - raw;
-    return { subtotalPaise, taxPaise, discPaise, roundoffPaise, totalPaise };
+    return {
+      subtotalPaise,
+      taxPaise,
+      mrpTotalPaise,
+      grossTotalPaise,
+      itemDiscountPaise,
+      discPaise,
+      totalSavingsPaise,
+      roundoffPaise,
+      totalPaise,
+    };
   }, [cart, discountRupees, store?.tax_mode]);
 
   // Hotkeys: F2 search, F8 capture scale weight into last/selected loose item, F9 park, F10 cash, F11 upi, F12 udhaar
@@ -589,6 +608,17 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
             </GlassButton>
           )}
           <GlassButton
+            id="btn-toggle-scale"
+            size="md"
+            material={showScale || serialConnected ? 'tinted' : 'clear'}
+            className={showScale || serialConnected ? 'bg-[#0F1A2E] text-white' : ''}
+            icon={<Scale />}
+            iconPosition="start"
+            onClick={() => setShowScale((v) => !v)}
+          >
+            {serialConnected ? 'Scale Live' : 'Scale'}
+          </GlassButton>
+          <GlassButton
             id="btn-ai-import-order"
             size="md"
             material="tinted"
@@ -620,7 +650,7 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
       </div>
 
       <div className="pos-grid">
-        {/* Left Pane: Search, Categories, Scale, Catalog Tiles */}
+        {/* Left Pane: Search, Categories, Optional Scale, Catalog Tiles */}
         <div className="surface surface-pad">
           <div className="pos-search-bar">
             <GlassInput
@@ -655,45 +685,47 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
             />
           </div>
 
-          {/* Electronic Weighing Scale Strip (RS-232 / USB-Serial + Simulator) */}
-          <div className="scale-strip">
-            <div className="row-flex">
-              <Scale size={16} color="var(--green)" />
-              <span className="text-xs font-bold text-slate-700">
-                {serialConnected ? 'RS-232 Scale Live' : 'Counter Scale (Sim)'}
-              </span>
-              <span className="scale-lcd">{(scaleGrams / 1000).toFixed(3)} kg</span>
-            </div>
-            <div className="row-flex gap-2">
-              <GlassButtonGroup aria-label="Quick Scale Weights" size="sm" material="clear">
-                {[250, 500, 1000, 1500, 2000].map((g) => (
-                  <GlassButtonGroupItem
-                    key={g}
-                    className={`mono ${scaleGrams === g ? 'text-[#175CD3] font-bold' : ''}`}
-                    onClick={() => setScaleGrams(g)}
-                  >
-                    {g >= 1000 ? `${g / 1000}kg` : `${g}g`}
+          {/* Optional Weighing Scale Strip — tucked behind Scale button until needed */}
+          {(showScale || serialConnected) && (
+            <div className="scale-strip">
+              <div className="row-flex">
+                <Scale size={16} color="var(--green)" />
+                <span className="text-xs font-bold text-slate-700">
+                  {serialConnected ? 'RS-232 Scale Live' : 'Counter Scale (Sim)'}
+                </span>
+                <span className="scale-lcd">{(scaleGrams / 1000).toFixed(3)} kg</span>
+              </div>
+              <div className="row-flex gap-2">
+                <GlassButtonGroup aria-label="Quick Scale Weights" size="sm" material="clear">
+                  {[250, 500, 1000, 1500, 2000].map((g) => (
+                    <GlassButtonGroupItem
+                      key={g}
+                      className={`mono ${scaleGrams === g ? 'text-[#175CD3] font-bold' : ''}`}
+                      onClick={() => setScaleGrams(g)}
+                    >
+                      {g >= 1000 ? `${g / 1000}kg` : `${g}g`}
+                    </GlassButtonGroupItem>
+                  ))}
+                </GlassButtonGroup>
+                <GlassButtonGroup aria-label="Scale Controls" size="sm" material="tinted">
+                  <GlassButtonGroupItem onClick={applyScaleWeightToLastLoose}>
+                    Pull F8
                   </GlassButtonGroupItem>
-                ))}
-              </GlassButtonGroup>
-              <GlassButtonGroup aria-label="Scale Controls" size="sm" material="tinted">
-                <GlassButtonGroupItem onClick={applyScaleWeightToLastLoose}>
-                  Pull F8
-                </GlassButtonGroupItem>
-                <GlassButtonGroupSeparator />
-                <GlassButtonGroupItem onClick={connectWebSerialScale}>
-                  COM Port
-                </GlassButtonGroupItem>
-              </GlassButtonGroup>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem onClick={connectWebSerialScale}>
+                    COM Port
+                  </GlassButtonGroupItem>
+                </GlassButtonGroup>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="row-flex mb-1.5 justify-between">
             <span className="text-xs font-bold text-slate-600">
-              CATALOG ({visibleProducts.length} ITEMS) · CLICK TO ADD
+              ITEMS ({visibleProducts.length}) · TAP TO ADD
             </span>
-            <span className="text-xs text-slate-400">
-              Loose items also support ₹ amount entry
+            <span className="text-xs text-slate-500">
+              MRP / Discount only · Tap ₹ on loose items
             </span>
           </div>
 
@@ -701,6 +733,9 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
             {visibleProducts.map((prod) => {
               const b = prod.batches?.[0];
               const low = prod.stock_bu <= prod.reorder_level_bu;
+              const mrpP = b ? Number(b.mrp_paise || 0) : 0;
+              const sellP = b ? Number(b.sell_price_paise || 0) : 0;
+              const saveP = mrpP > sellP ? mrpP - sellP : 0;
               return (
                 <div
                   key={prod.id}
@@ -720,10 +755,22 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
                     {prod.hindi_name && <div className="sku-tile-hi">{prod.hindi_name}</div>}
                   </div>
                   <div className="sku-tile-foot">
-                    <span className="sku-price">
-                      {b ? formatINR(b.sell_price_paise) : '—'}
-                      <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>/{prod.sell_unit}</span>
-                    </span>
+                    <div>
+                      <span className="sku-price">
+                        {b ? formatINR(sellP) : '—'}
+                        <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>/{prod.sell_unit}</span>
+                      </span>
+                      {saveP > 0 && (
+                        <div style={{ fontSize: '0.67rem', marginTop: 1, display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <span className="mono" style={{ textDecoration: 'line-through', color: 'var(--text-muted)' }}>
+                            MRP {formatINR(mrpP)}
+                          </span>
+                          <span style={{ color: '#039855', fontWeight: 700 }}>
+                            Save {formatINR(saveP)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                     <div className="row-flex" style={{ gap: 4 }}>
                       {prod.is_loose ? (
                         <button
@@ -877,10 +924,16 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
                       >
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 'var(--fs-sm)' }}>{line.name}</div>
-                          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
-                            {formatINR(line.unit_price_paise)}/{line.sell_unit}
-                            {store?.tax_mode === 'regular' ? ` · GST ${(line.gst_rate_bp / 100).toFixed(0)}%` : ''}
-                            {line.amount_paise_mode ? ' · ₹ Amount' : ''}
+                          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                            <span>
+                              {formatINR(line.unit_price_paise)}/{line.sell_unit}
+                            </span>
+                            {line.mrp_paise > line.unit_price_paise && (
+                              <span className="mono" style={{ textDecoration: 'line-through', color: 'var(--text-muted)' }}>
+                                MRP {formatINR(line.mrp_paise)}
+                              </span>
+                            )}
+                            {line.amount_paise_mode ? <span>· ₹ Amount</span> : null}
                           </div>
                         </div>
 
@@ -938,35 +991,27 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
               </div>
             )}
 
-            {/* Totals Breakdown */}
+            {/* Totals Breakdown (MRP / Discount Only — GST is always inclusive, never added extra) */}
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--fs-sm)' }}>
-              {cart.length > 0 && (() => {
-                const mode = (store?.tax_mode || 'regular').toLowerCase();
-                const hasTax = cart.some((c) => Number(c.gst_rate_bp || 0) > 0);
-                const hasExempt = cart.some((c) => Number(c.gst_rate_bp || 0) === 0);
-                let title = 'TAX INVOICE';
-                if (mode === 'unregistered') title = 'RETAIL MEMO';
-                else if (mode === 'composition' || !hasTax) title = 'BILL OF SUPPLY';
-                else if (hasTax && hasExempt && !linkedHh?.buyer_gstin) title = 'INVOICE-CUM-BILL OF SUPPLY';
-                return (
+              {totals.itemDiscountPaise > 0 ? (
+                <>
                   <div className="row-flex" style={{ justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Bill Heading</span>
-                    <span className="badge badge-blue" style={{ fontSize: '0.68rem' }}>{title}</span>
+                    <span style={{ color: 'var(--text-secondary)' }}>MRP Total</span>
+                    <span className="mono">{formatINR(totals.mrpTotalPaise, true)}</span>
                   </div>
-                );
-              })()}
-              <div className="row-flex" style={{ justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Taxable Subtotal</span>
-                <span className="mono">{formatINR(totals.subtotalPaise, true)}</span>
-              </div>
-              {store?.tax_mode === 'regular' && (
+                  <div className="row-flex" style={{ justifyContent: 'space-between', color: '#039855' }}>
+                    <span>MRP Discount</span>
+                    <span className="mono">−{formatINR(totals.itemDiscountPaise, true)}</span>
+                  </div>
+                </>
+              ) : (
                 <div className="row-flex" style={{ justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>CGST + SGST</span>
-                  <span className="mono">{formatINR(totals.taxPaise, true)}</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>Items Total (MRP)</span>
+                  <span className="mono">{formatINR(totals.grossTotalPaise, true)}</span>
                 </div>
               )}
               <div className="row-flex" style={{ justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Discount (₹)</span>
+                <span style={{ color: 'var(--text-secondary)' }}>Extra Discount (₹)</span>
                 <input
                   type="number"
                   min={0}
@@ -986,11 +1031,36 @@ export const CounterPosPage: React.FC<CounterPosPageProps> = ({
                   fontWeight: 800,
                 }}
               >
-                <span>Grand Total</span>
+                <div>
+                  <div>Total Payable</div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                    Incl. of all taxes
+                  </div>
+                </div>
                 <span id="pos-grand-total" className="mono" style={{ color: 'var(--accent)' }}>
                   <NumberTicker value={Math.round(totals.totalPaise / 100)} prefix="₹" />
                 </span>
               </div>
+              {totals.totalSavingsPaise > 0 && (
+                <div
+                  style={{
+                    background: '#ECFDF3',
+                    color: '#039855',
+                    borderRadius: 8,
+                    padding: '5px 10px',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    textAlign: 'center',
+                  }}
+                >
+                  Customer saves {formatINR(totals.totalSavingsPaise, true)} on MRP!
+                </div>
+              )}
+              {store?.tax_mode === 'regular' && totals.taxPaise > 0 && (
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textAlign: 'right' }}>
+                  Includes {formatINR(totals.taxPaise, true)} GST for CA reports (already in MRP — never added extra)
+                </div>
+              )}
             </div>
 
             {/* Liquid Glass Checkout Action Bar (Khatabook Emerald / Cobalt / Crimson) */}

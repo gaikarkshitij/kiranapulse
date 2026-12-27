@@ -219,6 +219,7 @@ CREATE TABLE IF NOT EXISTS bill_lines (
     hsn_snapshot TEXT NOT NULL,
     qty_bu INTEGER NOT NULL,
     unit_price_paise INTEGER NOT NULL,
+    mrp_paise_snapshot INTEGER NOT NULL DEFAULT 0,
     tax_rate_bp INTEGER NOT NULL,
     tax_paise INTEGER NOT NULL,
     line_total_paise INTEGER NOT NULL
@@ -587,6 +588,10 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     for col, col_def in add_pay_cols:
         if col not in pay_cols:
             conn.execute(f"ALTER TABLE payments ADD COLUMN {col} {col_def}")
+
+    bl_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bill_lines)").fetchall()}
+    if "mrp_paise_snapshot" not in bl_cols:
+        conn.execute("ALTER TABLE bill_lines ADD COLUMN mrp_paise_snapshot INTEGER NOT NULL DEFAULT 0")
 
     # Ensure GST 2.0 rates exist in tax_rates if store is already initialized
     has_store = conn.execute("SELECT COUNT(*) FROM store").fetchone()[0] > 0

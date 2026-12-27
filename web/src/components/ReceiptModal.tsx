@@ -292,60 +292,67 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   <th>Item Description</th>
                   <th>HSN</th>
                   <th>Qty</th>
+                  <th style={{ textAlign: 'right' }}>MRP</th>
                   <th style={{ textAlign: 'right' }}>Rate</th>
-                  <th style={{ textAlign: 'right' }}>GST</th>
                   <th style={{ textAlign: 'right' }}>Amount</th>
                 </tr>
               </thead>
               <tbody>
-                {(bill.lines || []).map((ln: any, idx: number) => (
-                  <tr key={ln.id || idx}>
-                    <td className="mono">{idx + 1}</td>
-                    <td>
-                      <div className="font-semibold text-slate-900">{ln.product_name_snapshot}</div>
-                      {ln.hindi_name && <div className="text-[11px] text-slate-500">{ln.hindi_name}</div>}
-                    </td>
-                    <td className="mono">{ln.hsn_snapshot}</td>
-                    <td className="mono">{formatBaseQty(ln.qty_bu, ln.base_unit)}</td>
-                    <td className="mono" style={{ textAlign: 'right' }}>
-                      {formatINR(ln.unit_price_paise, true)}
-                    </td>
-                    <td className="mono" style={{ textAlign: 'right' }}>
-                      {(Number(ln.tax_rate_bp || 0) / 100).toFixed(0)}%
-                    </td>
-                    <td className="mono font-bold" style={{ textAlign: 'right' }}>
-                      {formatINR(ln.line_total_paise, true)}
-                    </td>
-                  </tr>
-                ))}
+                {(bill.lines || []).map((ln: any, idx: number) => {
+                  const mrpUnit = Number(ln.mrp_paise || ln.unit_price_paise || 0);
+                  const discounted = mrpUnit > Number(ln.unit_price_paise || 0);
+                  return (
+                    <tr key={ln.id || idx}>
+                      <td className="mono">{idx + 1}</td>
+                      <td>
+                        <div className="font-semibold text-slate-900">{ln.product_name_snapshot}</div>
+                        {ln.hindi_name && <div className="text-[11px] text-slate-500">{ln.hindi_name}</div>}
+                      </td>
+                      <td className="mono">{ln.hsn_snapshot}</td>
+                      <td className="mono">{formatBaseQty(ln.qty_bu, ln.base_unit)}</td>
+                      <td className="mono text-slate-500" style={{ textAlign: 'right' }}>
+                        {discounted ? <span className="line-through">{formatINR(mrpUnit, true)}</span> : formatINR(mrpUnit, true)}
+                      </td>
+                      <td className="mono" style={{ textAlign: 'right' }}>
+                        {formatINR(ln.unit_price_paise, true)}
+                      </td>
+                      <td className="mono font-bold" style={{ textAlign: 'right' }}>
+                        {formatINR(ln.line_total_paise, true)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
 
             <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-slate-200 pt-3">
               <div className="max-w-xs text-xs text-slate-500">
-                <div>E. &amp; O.E. Goods once sold can be returned/exchanged with this bill number for GST Credit Note.</div>
-                <div className="mt-3 font-semibold text-slate-700">धन्यवाद! फिर पधारें · Thank you for shopping!</div>
-              </div>
-              <div className="min-w-[230px] space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Taxable Value</span>
-                  <span className="mono">{formatINR(bill.subtotal_paise, true)}</span>
+                <div className="font-medium text-slate-700">
+                  All items billed at MRP or discount — prices are inclusive of all taxes (GST never charged extra).
                 </div>
-                {Number(bill.tax_paise || 0) > 0 && (
-                  <>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600">CGST</span>
-                      <span className="mono">{formatINR(bill.cgst_paise, true)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600">SGST</span>
-                      <span className="mono">{formatINR(bill.sgst_paise, true)}</span>
-                    </div>
-                  </>
+                {bill.tax_mode === 'regular' && Number(bill.tax_paise || 0) > 0 && (
+                  <div className="mono mt-1.5 rounded bg-slate-50 px-2 py-1 text-[11px] text-slate-600">
+                    Included GST (in MRP): Taxable {formatINR(bill.subtotal_paise, true)} · CGST {formatINR(bill.cgst_paise, true)} · SGST {formatINR(bill.sgst_paise, true)}
+                  </div>
+                )}
+                <div className="mt-2 font-semibold text-slate-700">धन्यवाद! फिर पधारें · Thank you for shopping!</div>
+              </div>
+              <div className="min-w-[240px] space-y-1 text-xs">
+                {Number(bill.mrp_total_paise || 0) > 0 && Number(bill.total_savings_paise || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">MRP Total</span>
+                    <span className="mono">{formatINR(bill.mrp_total_paise, true)}</span>
+                  </div>
+                )}
+                {Number(bill.item_discount_paise || 0) > 0 && (
+                  <div className="flex justify-between text-[#039855]">
+                    <span>MRP Discount</span>
+                    <span className="mono">−{formatINR(bill.item_discount_paise, true)}</span>
+                  </div>
                 )}
                 {Number(bill.discount_paise || 0) > 0 && (
                   <div className="flex justify-between text-[#039855]">
-                    <span>Discount</span>
+                    <span>Extra Discount</span>
                     <span className="mono">−{formatINR(bill.discount_paise, true)}</span>
                   </div>
                 )}
@@ -359,9 +366,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   </div>
                 )}
                 <div className="flex justify-between border-t border-slate-900 pt-1.5 text-base font-extrabold text-slate-900">
-                  <span>Grand Total</span>
+                  <span>Total Payable</span>
                   <span className="mono text-[#175CD3]">{formatINR(bill.total_paise, true)}</span>
                 </div>
+                {Number(bill.total_savings_paise || 0) > 0 && (
+                  <div className="rounded bg-emerald-50 px-2 py-1 text-center text-[11px] font-bold text-[#039855]">
+                    You Saved {formatINR(bill.total_savings_paise, true)} on MRP!
+                  </div>
+                )}
               </div>
             </div>
           </div>

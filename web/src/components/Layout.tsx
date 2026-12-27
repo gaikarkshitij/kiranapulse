@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { motion } from 'motion/react';
 import {
@@ -6,6 +6,8 @@ import {
   BookOpen,
   BookOpenCheck,
   Bot,
+  ChevronDown,
+  ChevronRight,
   ChevronsUpDown,
   Cloud,
   FileSpreadsheet,
@@ -17,7 +19,6 @@ import {
   Receipt,
   Settings,
   ShoppingCart,
-  Sparkles,
   Store,
   Users,
 } from 'lucide-react';
@@ -66,10 +67,15 @@ interface LayoutProps {
   children: React.ReactNode;
 }
 
-interface NavSection {
-  title: string;
-  items: { id: NavTab; label: string; icon: React.ReactNode; badge?: number; ownerOnly?: boolean }[];
+interface NavItem {
+  id: NavTab;
+  label: string;
+  icon: React.ReactNode;
+  badge?: number;
+  ownerOnly?: boolean;
 }
+
+const MORE_TOOL_IDS: NavTab[] = ['queue', 'ai', 'settings', 'lift', 'docs'];
 
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
@@ -89,48 +95,78 @@ export const Layout: React.FC<LayoutProps> = ({
   onToggleLargeFont,
   onOpenPinModal,
   onOpenStoreAccounts,
-  aiStatusBadge,
   children,
 }) => {
   const isOwner = activeUser.role === 'owner';
   const isPersonalStore = Boolean(activeStoreId);
-  const navSections: NavSection[] = [
-    {
-      title: 'Counter & Ledger',
-      items: [
-        { id: 'pos', label: t(uiLang, 'nav_pos'), icon: <ShoppingCart size={17} /> },
-        { id: 'bills', label: t(uiLang, 'nav_bills'), icon: <Receipt size={17} /> },
-        { id: 'households', label: t(uiLang, 'nav_households'), icon: <Users size={17} /> },
-        { id: 'inventory', label: t(uiLang, 'nav_inventory'), icon: <Package size={17} /> },
-      ],
-    },
-    {
-      title: 'Growth & AI',
-      items: [
-        { id: 'queue', label: t(uiLang, 'nav_queue'), icon: <MessageSquareHeart size={17} />, badge: queueCount },
-        { id: 'lift', label: t(uiLang, 'nav_lift'), icon: <BarChart3 size={17} /> },
-        { id: 'ai', label: t(uiLang, 'nav_ai'), icon: <Bot size={17} /> },
-      ],
-    },
-    {
-      title: 'Accounting & Docs',
-      items: [
-        { id: 'reports', label: t(uiLang, 'nav_reports'), icon: <FileSpreadsheet size={17} />, ownerOnly: true },
-        { id: 'settings', label: t(uiLang, 'nav_settings'), icon: <Settings size={17} />, ownerOnly: true },
-        { id: 'docs', label: 'Docs & Guide', icon: <BookOpen size={17} /> },
-      ],
-    },
+  const [moreOpen, setMoreOpen] = useState<boolean>(() => MORE_TOOL_IDS.includes(activeTab));
+
+  useEffect(() => {
+    if (MORE_TOOL_IDS.includes(activeTab)) {
+      setMoreOpen(true);
+    }
+  }, [activeTab]);
+
+  // 5 Everyday Kirana Shop tasks always visible at top
+  const dailyItems: NavItem[] = [
+    { id: 'pos', label: t(uiLang, 'nav_pos'), icon: <ShoppingCart size={17} /> },
+    { id: 'households', label: t(uiLang, 'nav_households'), icon: <Users size={17} /> },
+    { id: 'bills', label: t(uiLang, 'nav_bills'), icon: <Receipt size={17} /> },
+    { id: 'inventory', label: t(uiLang, 'nav_inventory'), icon: <Package size={17} /> },
+    { id: 'reports', label: t(uiLang, 'nav_reports'), icon: <FileSpreadsheet size={17} />, ownerOnly: true },
   ];
+
+  // Secondary & advanced tools tucked cleanly behind "More Tools"
+  const moreItems: NavItem[] = [
+    { id: 'queue', label: t(uiLang, 'nav_queue'), icon: <MessageSquareHeart size={17} />, badge: queueCount },
+    { id: 'ai', label: t(uiLang, 'nav_ai'), icon: <Bot size={17} /> },
+    { id: 'settings', label: t(uiLang, 'nav_settings'), icon: <Settings size={17} />, ownerOnly: true },
+    { id: 'lift', label: t(uiLang, 'nav_lift'), icon: <BarChart3 size={17} /> },
+    { id: 'docs', label: uiLang === 'hindi' ? 'मदद व गाइड' : 'Help & Guide', icon: <BookOpen size={17} /> },
+  ];
+
+  const renderNavItem = (item: NavItem) => {
+    const disabled = Boolean(item.ownerOnly && !isOwner);
+    const isActive = activeTab === item.id;
+    return (
+      <button
+        key={item.id}
+        id={`nav-${item.id}`}
+        type="button"
+        className={`nav-item ${isActive ? 'active' : ''}`}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => !disabled && onSelectTab(item.id)}
+        disabled={disabled}
+        title={disabled ? 'Owner PIN required' : item.label}
+      >
+        {isActive && (
+          <motion.span
+            layoutId="nav-active-pill"
+            className="nav-active-pill"
+            transition={OPERATE_SPRING}
+          />
+        )}
+        <span className="nav-item-left">
+          {item.icon}
+          <span className="nav-label">{item.label}</span>
+        </span>
+        {item.badge !== undefined && item.badge > 0 && (
+          <span className="nav-badge">{item.badge}</span>
+        )}
+        {disabled && <Lock size={13} />}
+      </button>
+    );
+  };
 
   return (
     <div className="app-shell">
-      {/* Khatabook-inspired Deep Navy Desktop Sidebar (plain high-contrast panel per Liquid Glass guidelines) */}
+      {/* Simplified Kirana Sidebar: 5 Everyday Actions + Collapsible More Tools */}
       <aside className="nav-rail no-print">
         <button
           type="button"
           className="brand-block brand-block-btn"
           onClick={onGoHome}
-          title="Return to KiranaPulse Web Portal Home"
+          title="Return to KiranaPulse Home"
         >
           <div className="brand-title">
             <div className="brand-mark" aria-hidden="true">
@@ -140,67 +176,61 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
           <div className="brand-sub brand-text">
             <Home size={10} className="inline mr-1 align-middle" />
-            Web Portal · v4.0
+            Shop Billing &amp; Udhaar
           </div>
         </button>
 
-        {/* Khatabook Desktop-style Clickable Multi-Store Switcher Card */}
+        {/* Clickable Store Switcher */}
         <button
           type="button"
           id="btn-sidebar-store-switcher"
           className="nav-business-card nav-business-card-btn"
-          title="Switch Kirana store or create a new store account"
+          title="Switch shop or create a new store account"
           onClick={() => onOpenStoreAccounts('accounts')}
         >
           <div className="nav-business-avatar">{getInitials(store?.name || 'SK')}</div>
           <div className="nav-business-meta">
             <div className="nav-business-name">{store?.name || 'Loading…'}</div>
             <div className="nav-business-tag">
-              {isPersonalStore ? 'MY STORE' : 'DEMO STORE'} ·{' '}
-              {store?.tax_mode ? `${String(store.tax_mode).toUpperCase()} GST` : 'LOCAL POS'}
+              {isPersonalStore ? 'MY SHOP' : 'DEMO SHOP'}
             </div>
           </div>
           <ChevronsUpDown size={14} className="nav-business-chevron" aria-hidden="true" />
         </button>
 
         <nav className="nav-list" aria-label="Primary Navigation">
-          {navSections.map((section) => (
-            <div key={section.title}>
-              <div className="nav-section-label">{section.title}</div>
-              {section.items.map((item) => {
-                const disabled = Boolean(item.ownerOnly && !isOwner);
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    id={`nav-${item.id}`}
-                    type="button"
-                    className={`nav-item ${isActive ? 'active' : ''}`}
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => !disabled && onSelectTab(item.id)}
-                    disabled={disabled}
-                    title={disabled ? 'Owner PIN required' : item.label}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="nav-active-pill"
-                        className="nav-active-pill"
-                        transition={OPERATE_SPRING}
-                      />
-                    )}
-                    <span className="nav-item-left">
-                      {item.icon}
-                      <span className="nav-label">{item.label}</span>
-                    </span>
-                    {item.badge !== undefined && item.badge > 0 && (
-                      <span className="nav-badge">{item.badge}</span>
-                    )}
-                    {disabled && <Lock size={13} />}
-                  </button>
-                );
-              })}
+          <div>
+            <div className="nav-section-label">
+              {uiLang === 'hindi' ? 'रोज़ का काम' : 'Daily Shop'}
             </div>
-          ))}
+            {dailyItems.map(renderNavItem)}
+          </div>
+
+          <div style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              id="btn-toggle-more-tools"
+              className="nav-item"
+              style={{ opacity: 0.9 }}
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              <span className="nav-item-left">
+                {moreOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                <span className="nav-label">
+                  {uiLang === 'hindi' ? 'अन्य टूल्स' : 'More Tools'}
+                </span>
+              </span>
+              {!moreOpen && queueCount > 0 && (
+                <span className="nav-badge">{queueCount}</span>
+              )}
+            </button>
+            {moreOpen && (
+              <div style={{ paddingLeft: 4 }}>
+                {moreItems.map(renderNavItem)}
+              </div>
+            )}
+          </div>
         </nav>
 
         <div className="nav-footer">
@@ -208,42 +238,33 @@ export const Layout: React.FC<LayoutProps> = ({
             <div>
               <span className="local-status-dot" />
               <strong>
-                {isPersonalStore ? 'Cloud Account + SQLite' : '100% Local SQLite'}
+                {isPersonalStore ? 'Cloud Synced' : 'Demo Mode'}
               </strong>
             </div>
-            <div className="mt-1 opacity-85">
-              <Sparkles size={11} className="mr-1 inline align-middle" />
-              {aiStatusBadge}
+            <div className="mt-0.5 text-[11px] opacity-80">
+              {uiLang === 'hindi' ? 'डेटा सुरक्षित है' : 'Auto-saved · MRP Billing'}
             </div>
           </div>
         </div>
       </aside>
 
       <div className="main-area">
-        {/* Liquid Glass Topbar (single 40px md control row, 8px+ gaps) */}
+        {/* Clean, Decluttered Topbar */}
         <header className="topbar no-print">
           <div className="topbar-left">
             <button
               type="button"
               className="store-pill store-pill-btn"
               onClick={() => onOpenStoreAccounts('accounts')}
-              title="Open Kirana Store Accounts & Switcher"
+              title="Switch shop or manage accounts"
             >
-              <span className="truncate max-w-[200px]">{store?.name || 'Loading…'}</span>
+              <span className="truncate max-w-[220px]">{store?.name || 'Loading…'}</span>
               {isPersonalStore ? (
                 <span className="badge badge-green">
-                  <Cloud size={11} /> My Store
+                  <Cloud size={11} /> My Shop
                 </span>
               ) : (
                 <span className="badge">Demo</span>
-              )}
-              {store?.tax_mode && (
-                <span className="badge badge-accent">{String(store.tax_mode).toUpperCase()} GST</span>
-              )}
-              {store?.delivery_enabled ? (
-                <span className="badge badge-green">Delivery ON</span>
-              ) : (
-                <span className="badge">Pickup Only</span>
               )}
             </button>
           </div>
@@ -290,10 +311,10 @@ export const Layout: React.FC<LayoutProps> = ({
                 material="clear"
                 icon={<Store />}
                 iconPosition="start"
-                aria-label={`Manage Kirana stores (${storesCount})`}
+                aria-label={`Manage shops (${storesCount})`}
                 onClick={() => onOpenStoreAccounts('accounts')}
               >
-                {storesCount > 0 ? `Stores (${storesCount})` : '+ New Store'}
+                {storesCount > 0 ? `My Shops (${storesCount})` : '+ New Shop'}
               </GlassButton>
             ) : (
               <GlassButton
@@ -303,10 +324,10 @@ export const Layout: React.FC<LayoutProps> = ({
                 className="bg-[#175CD3] text-white"
                 icon={<Plus />}
                 iconPosition="start"
-                aria-label="Sign in with Google or create a new Kirana store account"
+                aria-label="Sign in or create a new Kirana shop"
                 onClick={() => onOpenStoreAccounts('accounts')}
               >
-                Sign In / New Store
+                Sign In / New Shop
               </GlassButton>
             )}
 
@@ -317,10 +338,10 @@ export const Layout: React.FC<LayoutProps> = ({
               className="bg-[#0F1A2E] text-white"
               icon={<Lock />}
               iconPosition="start"
-              aria-label={`Switch role: ${activeUser.name} (${activeUser.role.toUpperCase()})`}
+              aria-label={`Switch staff role: ${activeUser.name} (${activeUser.role})`}
               onClick={onOpenPinModal}
             >
-              {activeUser.name} ({activeUser.role.toUpperCase()})
+              {activeUser.name.split(' ')[0]} · {activeUser.role === 'owner' ? 'Owner' : 'Staff'}
             </GlassButton>
           </div>
         </header>

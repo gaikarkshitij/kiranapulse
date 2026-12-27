@@ -202,7 +202,14 @@ def create_bill(
         if not batch:
             raise ValueError(f"No active price batch found for {prod['name']}.")
 
+        mrp_paise = int(batch["mrp_paise"] or 0)
         unit_price_paise = line_in.unit_price_paise_override or int(batch["sell_price_paise"])
+        if mrp_paise > 0 and unit_price_paise > mrp_paise:
+            raise ValueError(
+                f"Selling price (₹{unit_price_paise/100:.2f}) for {prod['name']} cannot exceed MRP (₹{mrp_paise/100:.2f}). "
+                "All items must be sold at MRP or a discount only."
+            )
+        effective_mrp_paise = max(mrp_paise, unit_price_paise)
         base_qty_bu = int(prod["base_qty_bu"])
 
         if line_in.amount_paise is not None:
@@ -216,7 +223,7 @@ def create_bill(
             raise ValueError(f"Line for {prod['name']} must specify qty_bu or amount_paise.")
 
         rate_bp = get_effective_tax_rate_bp(conn, prod["hsn"], bill_date) if tax_mode == "regular" else 0
-        # Retail shelf / loose kirana prices are tax-inclusive in regular retail mode; extract tax cleanly
+        # All retail items are sold at MRP or discount (inclusive of all taxes); GST is never added on top of customer price.
         if tax_mode == "regular" and rate_bp > 0:
             tax_paise = round(gross_paise * rate_bp / (10000 + rate_bp))
             taxable_paise = gross_paise - tax_paise
@@ -237,6 +244,7 @@ def create_bill(
                 "hsn_snapshot": prod["hsn"],
                 "qty_bu": qty_bu,
                 "unit_price_paise": unit_price_paise,
+                "mrp_paise_snapshot": effective_mrp_paise,
                 "tax_rate_bp": rate_bp,
                 "tax_paise": tax_paise,
                 "line_total_paise": gross_paise,
@@ -315,8 +323,8 @@ def create_bill(
             """
             INSERT INTO bill_lines (
                 bill_id, product_id, batch_id, product_name_snapshot, hsn_snapshot,
-                qty_bu, unit_price_paise, tax_rate_bp, tax_paise, line_total_paise
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                qty_bu, unit_price_paise, mrp_paise_snapshot, tax_rate_bp, tax_paise, line_total_paise
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 bill_id,
@@ -326,6 +334,7 @@ def create_bill(
                 cl["hsn_snapshot"],
                 cl["qty_bu"],
                 cl["unit_price_paise"],
+                cl["mrp_paise_snapshot"],
                 cl["tax_rate_bp"],
                 cl["tax_paise"],
                 cl["line_total_paise"],
@@ -428,9 +437,13 @@ def build_whatsapp_receipt_text(bill: dict[str, Any]) -> str:
             qty_s = f"{qty_bu} pcs"
         lines_out.append(f"• {ln['product_name_snapshot']} ({qty_s}) — ₹{ln['line_total_paise'] / 100:,.2f}")
     lines_out.append("--------------------")
-    if bill.get("tax_paise", 0) > 0:
-        lines_out.append(f"Taxable: ₹{bill['subtotal_paise'] / 100:,.2f} | GST: ₹{bill['tax_paise'] / 100:,.2f}")
-    lines_out.append(f"*Total: ₹{bill['total_paise'] / 100:,.2f}*")
+    mrp_total = int(bill.get("mrp_total_paise") or 0)
+    total_savings = int(bill.get("total_savings_paise") or 0)
+    if mrp_total > 0 and total_savings > 0:
+        lines_out.append(f"MRP Total: ₹{mrp_total / 100:,.2f} | You Saved: ₹{total_savings / 100:,.2f}")
+    lines_out.append(f"*Total Payable (Incl. of all taxes): ₹{bill['total_paise'] / 100:,.2f}*")
+    if bill.get("tax_mode") == "regular" and bill.get("tax_paise", 0) > 0:
+        lines_out.append(f"_Includes GST ₹{bill['tax_paise'] / 100:,.2f} (already in MRP — never charged extra)_")
     parts = []
     if bill.get("cash_paise", 0) > 0:
         parts.append(f"Cash ₹{bill['cash_paise'] / 100:,.0f}")
@@ -470,9 +483,11 @@ def get_bill_detail(conn: sqlite3.Connection, bill_id: int) -> dict[str, Any]:
         for r in conn.execute(
             """
             SELECT bl.*, p.sell_unit, p.base_qty_bu, p.hindi_name, p.is_loose, sg.base_unit,
+                   COALESCE(NULLIF(bl.mrp_paise_snapshot, 0), b.mrp_paise, bl.unit_price_paise) AS effective_mrp_paise,
                    COALESCE((SELECT SUM(rl.qty_bu) FROM return_lines rl WHERE rl.bill_line_id = bl.id), 0) AS returned_qty_bu
             FROM bill_lines bl
             JOIN products p ON p.id = bl.product_id
+            LEFT JOIN batches b ON b.id = bl.batch_id
             LEFT JOIN staple_groups sg ON sg.id = p.staple_group_id
             WHERE bl.bill_id = ?
             ORDER BY bl.id ASC
@@ -480,6 +495,17 @@ def get_bill_detail(conn: sqlite3.Connection, bill_id: int) -> dict[str, Any]:
             (bill_id,),
         ).fetchall()
     ]
+    mrp_total_paise = 0
+    gross_lines_total_paise = 0
+    for ln in lines:
+        eff_mrp = max(int(ln.get("effective_mrp_paise") or 0), int(ln.get("unit_price_paise") or 0))
+        ln["mrp_paise"] = eff_mrp
+        base_qty = max(1, int(ln.get("base_qty_bu") or 1))
+        line_mrp = max(int(ln["line_total_paise"]), round((int(ln["qty_bu"]) * eff_mrp) / base_qty))
+        ln["line_mrp_paise"] = line_mrp
+        ln["line_savings_paise"] = max(0, line_mrp - int(ln["line_total_paise"]))
+        mrp_total_paise += line_mrp
+        gross_lines_total_paise += int(ln["line_total_paise"])
     returns_rows = [
         dict(r)
         for r in conn.execute(
@@ -517,6 +543,10 @@ def get_bill_detail(conn: sqlite3.Connection, bill_id: int) -> dict[str, Any]:
     out = dict(bill)
     doc_meta = compute_bill_document_meta(out["tax_mode"], lines, out.get("buyer_gstin_snapshot"))
     out.update(doc_meta)
+    item_discount_paise = max(0, mrp_total_paise - gross_lines_total_paise)
+    out["mrp_total_paise"] = mrp_total_paise
+    out["item_discount_paise"] = item_discount_paise
+    out["total_savings_paise"] = item_discount_paise + int(out.get("discount_paise") or 0)
     out["lines"] = lines
     out["returns"] = returns_rows
     out["returned_total_paise"] = sum(int(r["total_paise"]) for r in returns_rows)

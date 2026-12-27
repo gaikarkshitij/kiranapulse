@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Layout, type NavTab } from '@/components/Layout';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
@@ -353,6 +362,29 @@ export function App() {
     document.documentElement.setAttribute('data-scale', largeFont ? 'large' : 'normal');
   }, [largeFont]);
 
+  function friendlyAuthError(err: any, fallback: string): string {
+    const code = String(err?.code || '');
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Incorrect email or password. Please check and try again.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account already exists with this email. Switch to Sign In instead.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password must be at least 6 characters long.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many attempts. Please wait a minute and try again.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'This domain is still propagating in Firebase Auth (~60s). Reload shortly or open the live Cloud Run URL.';
+    }
+    return err?.message || fallback;
+  }
+
   async function handleSignInWithGoogle(): Promise<User | null> {
     if (!firebaseEnabled || !auth) {
       setAuthError('Firebase Auth is not configured in this local build.');
@@ -373,12 +405,74 @@ export function App() {
       if (POPUP_FALLBACK_CODES.has(code)) {
         setShowBrowserFallback(true);
       }
-      const msg =
-        code === 'auth/unauthorized-domain'
-          ? 'This domain is still propagating in Firebase Auth (~60s). Reload shortly or open the live Cloud Run URL.'
-          : err?.message || 'Google Sign-In failed.';
-      setAuthError(msg);
+      setAuthError(friendlyAuthError(err, 'Google Sign-In failed.'));
       return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleSignInWithEmail(email: string, password: string): Promise<User | null> {
+    if (!firebaseEnabled || !auth) {
+      setAuthError('Firebase Auth is not configured in this local build.');
+      return null;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+      notify(`Signed in as ${result.user.displayName || result.user.email}`, 'success');
+      return result.user;
+    } catch (err: any) {
+      setAuthError(friendlyAuthError(err, 'Email Sign-In failed.'));
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleSignUpWithEmail(name: string, email: string, password: string): Promise<User | null> {
+    if (!firebaseEnabled || !auth) {
+      setAuthError('Firebase Auth is not configured in this local build.');
+      return null;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cleanName = name.trim().slice(0, 80);
+      if (cleanName) {
+        await updateProfile(result.user, { displayName: cleanName });
+        await syncUserProfileDocs(result.user);
+      }
+      notify(`Account created for ${cleanName || result.user.email}`, 'success');
+      return result.user;
+    } catch (err: any) {
+      setAuthError(friendlyAuthError(err, 'Could not create account.'));
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleResetPassword(email: string): Promise<boolean> {
+    if (!firebaseEnabled || !auth) {
+      setAuthError('Firebase Auth is not configured in this local build.');
+      return false;
+    }
+    if (!email.trim()) {
+      setAuthError('Enter your email address first to receive a password reset link.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      notify(`Password reset link sent to ${email.trim()}`, 'success');
+      return true;
+    } catch (err: any) {
+      setAuthError(friendlyAuthError(err, 'Could not send password reset email.'));
+      return false;
     } finally {
       setAuthLoading(false);
     }
@@ -388,7 +482,7 @@ export function App() {
     if (!auth) return;
     await signOut(auth);
     await activateStoreAccount(null, { persistSelection: false, silent: true });
-    notify('Signed out of Google account. Switched back to Demo Store.', 'info');
+    notify('Signed out. Switched back to Demo Shop.', 'info');
   }
 
   async function handleCreateStore(
@@ -399,7 +493,7 @@ export function App() {
     if (!user) {
       user = await handleSignInWithGoogle();
       if (!user) {
-        throw new Error('Please complete Google Sign-In to create your Kirana store account.');
+        throw new Error('Please sign in with Email or Google first to create your Kirana shop.');
       }
     }
     hasAutoActivatedStoreRef.current = true;
@@ -608,6 +702,9 @@ export function App() {
         activeStoreId={activeStoreId}
         switchingStoreId={switchingStoreId}
         onSignInWithGoogle={handleSignInWithGoogle}
+        onSignInWithEmail={handleSignInWithEmail}
+        onSignUpWithEmail={handleSignUpWithEmail}
+        onResetPassword={handleResetPassword}
         onSignOut={handleSignOut}
         onSelectStore={async (acct) => {
           await activateStoreAccount(acct, { persistSelection: true });

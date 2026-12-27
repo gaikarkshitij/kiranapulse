@@ -3,8 +3,12 @@ import type { User } from 'firebase/auth';
 import {
   Building2,
   Check,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
+  KeyRound,
   LogOut,
+  Mail,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -42,6 +46,9 @@ interface StoreAccountModalProps {
   activeStoreId: string | null;
   switchingStoreId: string | null;
   onSignInWithGoogle: () => Promise<User | null>;
+  onSignInWithEmail: (email: string, password: string) => Promise<User | null>;
+  onSignUpWithEmail: (name: string, email: string, password: string) => Promise<User | null>;
+  onResetPassword: (email: string) => Promise<boolean>;
   onSignOut: () => Promise<void>;
   onSelectStore: (store: KiranaStoreAccount | null) => Promise<void>;
   onCreateStore: (
@@ -72,18 +79,31 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
   activeStoreId,
   switchingStoreId,
   onSignInWithGoogle,
+  onSignInWithEmail,
+  onSignUpWithEmail,
+  onResetPassword,
   onSignOut,
   onSelectStore,
   onCreateStore,
   onDeleteStore,
 }) => {
   const [mode, setMode] = useState<'accounts' | 'create'>(initialMode);
+
+  // Email/Password Auth form state
+  const [emailMode, setEmailMode] = useState<'signin' | 'signup'>('signin');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authLocalErr, setAuthLocalErr] = useState<string | null>(null);
+  const [resetSent, setResetSent] = useState(false);
+
+  // Simplified Store Create form state (5 essential fields + collapsible optional details)
   const [name, setName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [stateCode, setStateCode] = useState('08');
-  const [taxMode, setTaxMode] = useState<StoreTaxMode>('regular');
+  const [taxMode, setTaxMode] = useState<StoreTaxMode>('unregistered');
   const [gstin, setGstin] = useState('');
   const [upiVpa, setUpiVpa] = useState('');
   const [lang, setLang] = useState<StoreLang>('hinglish');
@@ -91,6 +111,8 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
   const [seedSampleCatalog, setSeedSampleCatalog] = useState(true);
   const [ownerPin, setOwnerPin] = useState('1234');
   const [helperPin, setHelperPin] = useState('0000');
+  const [showOptionalDetails, setShowOptionalDetails] = useState(false);
+
   const [formErr, setFormErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -102,6 +124,8 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
     if (open) {
       setMode(initialMode);
       setFormErr(null);
+      setAuthLocalErr(null);
+      setResetSent(false);
       setConfirmDeleteId(null);
       if (firebaseUser?.displayName && !ownerName) {
         setOwnerName(firebaseUser.displayName.slice(0, 80));
@@ -109,16 +133,60 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
     }
   }, [open, initialMode, firebaseUser]);
 
+  async function handleEmailAuthSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthLocalErr(null);
+    setResetSent(false);
+    const cleanEmail = authEmail.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setAuthLocalErr('Please enter a valid email address.');
+      return;
+    }
+    if (authPassword.length < 6) {
+      setAuthLocalErr('Password must be at least 6 characters.');
+      return;
+    }
+    if (emailMode === 'signup') {
+      if (authName.trim().length < 2) {
+        setAuthLocalErr('Please enter your name (at least 2 characters).');
+        return;
+      }
+      const user = await onSignUpWithEmail(authName.trim(), cleanEmail, authPassword);
+      if (user) {
+        setAuthPassword('');
+        if (!ownerName) setOwnerName(authName.trim().slice(0, 80));
+      }
+    } else {
+      const user = await onSignInWithEmail(cleanEmail, authPassword);
+      if (user) {
+        setAuthPassword('');
+      }
+    }
+  }
+
+  async function handleForgotPassword() {
+    setAuthLocalErr(null);
+    setResetSent(false);
+    const ok = await onResetPassword(authEmail.trim());
+    if (ok) setResetSent(true);
+  }
+
   async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFormErr(null);
+
+    if (!firebaseUser) {
+      setFormErr('Please sign in with Email/Password or Google on the "My Shops" tab first.');
+      setMode('accounts');
+      return;
+    }
 
     const payload: CreateKiranaStoreInput = {
       name: name.trim(),
       ownerName: ownerName.trim(),
       phone: phone.trim(),
-      address: address.trim(),
-      stateCode: stateCode.trim(),
+      address: address.trim() || 'Main Market, India',
+      stateCode: stateCode.trim() || '08',
       gstin: gstin.trim().toUpperCase(),
       taxMode,
       upiVpa: upiVpa.trim(),
@@ -134,6 +202,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
     }
     if (ownerPin.length < 4 || ownerPin.length > 8 || helperPin.length < 4 || helperPin.length > 8) {
       setFormErr('Owner PIN and Helper PIN must each be 4–8 digits.');
+      setShowOptionalDetails(true);
       return;
     }
 
@@ -148,23 +217,27 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
       setMode('accounts');
       onClose();
     } catch (err: any) {
-      setFormErr(err?.message || 'Could not create Kirana store account.');
+      setFormErr(err?.message || 'Could not create Kirana shop account.');
     } finally {
       setSubmitting(false);
     }
   }
 
+  const isGoogleProvider = Boolean(
+    firebaseUser?.providerData?.some((p) => p.providerId === 'google.com'),
+  );
+
   return (
-    <MotionModal open={open} onClose={onClose} ariaLabel="Kirana Store Accounts & Google Sign-In" maxWidth={660}>
+    <MotionModal open={open} onClose={onClose} ariaLabel="Sign In & Kirana Shop Accounts" maxWidth={620}>
       <div className="modal-header">
         <div className="row-flex">
           <Store size={19} className="text-[#175CD3]" />
           <div>
             <h3 style={{ margin: 0 }}>
-              {mode === 'create' ? 'Create New Kirana Store Account' : 'Kirana Store Accounts'}
+              {mode === 'create' ? 'Create Your Kirana Shop' : 'Sign In & My Shops'}
             </h3>
-            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-              Sign in with Google to create &amp; manage isolated Kirana stores across devices.
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+              Sign in with Email &amp; Password or Google to save your shop data across devices.
             </div>
           </div>
         </div>
@@ -186,7 +259,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
           className={`btn btn-sm ${mode === 'accounts' ? 'btn-primary' : ''}`}
           onClick={() => setMode('accounts')}
         >
-          <Building2 size={14} /> My Stores ({stores.length})
+          <Building2 size={14} /> {firebaseUser ? `My Shops (${stores.length})` : 'Sign In'}
         </button>
         <button
           type="button"
@@ -194,14 +267,14 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
           className={`btn btn-sm ${mode === 'create' ? 'btn-primary' : ''}`}
           onClick={() => setMode('create')}
         >
-          <Plus size={14} /> Create New Kirana Store
+          <Plus size={14} /> New Kirana Shop
         </button>
       </div>
 
       {!firebaseEnabled && (
         <div className="banner banner-amber" style={{ marginBottom: 12 }}>
           Cloud accounts are running in local-only mode (no <code>firebase-applet-config.json</code> found).
-          Add your Firebase config to enable Google Sign-In and multi-store cloud accounts.
+          Add your Firebase config to enable Email/Password and Google Sign-In.
         </div>
       )}
 
@@ -209,7 +282,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
         <div className="banner banner-blue" style={{ marginBottom: 12 }}>
           <div className="row-flex" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <span>
-              Google Sign-In popups work best in a full browser tab (outside embedded preview frames).
+              Google Sign-In popups work best in a full browser tab (or use Email &amp; Password below!).
             </span>
             <a
               href={standaloneUrl}
@@ -218,21 +291,27 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
               className="btn btn-sm btn-primary"
               style={{ textDecoration: 'none' }}
             >
-              <ExternalLink size={13} /> Open in Browser to Sign In
+              <ExternalLink size={13} /> Open in Browser
             </a>
           </div>
         </div>
       )}
 
-      {authError && (
+      {(authError || authLocalErr) && (
         <div className="banner banner-red" style={{ marginBottom: 12 }}>
-          {authError}
+          {authLocalErr || authError}
+        </div>
+      )}
+
+      {resetSent && (
+        <div className="banner banner-green" style={{ marginBottom: 12 }}>
+          Password reset link sent to <strong>{authEmail.trim()}</strong>. Check your inbox.
         </div>
       )}
 
       {mode === 'accounts' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Google Account Card */}
+          {/* Account Card: Signed-in Profile OR Email/Password + Google Sign-In */}
           <div className="account-identity-card">
             {firebaseUser ? (
               <div className="row-flex" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -240,7 +319,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                   {firebaseUser.photoURL ? (
                     <img
                       src={firebaseUser.photoURL}
-                      alt={firebaseUser.displayName || 'Google user'}
+                      alt={firebaseUser.displayName || 'Shop owner'}
                       className="account-avatar-img"
                       referrerPolicy="no-referrer"
                     />
@@ -251,10 +330,13 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                   )}
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
-                      {firebaseUser.displayName || 'Kirana Store Owner'}
+                      {firebaseUser.displayName || 'Kirana Shop Owner'}
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                      {firebaseUser.email} · <span style={{ color: '#059669', fontWeight: 600 }}>Google Verified</span>
+                      {firebaseUser.email} ·{' '}
+                      <span style={{ color: '#059669', fontWeight: 600 }}>
+                        {isGoogleProvider ? 'Google Account' : 'Email Account'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -268,24 +350,145 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="row-flex" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
-                    Create Your Own Kirana Store Account
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="row-flex" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                    {emailMode === 'signin' ? 'Sign In to Your Shop Account' : 'Create Free Owner Account'}
                   </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Sign in with Google to save your store profile in Cloud Firestore and get your own isolated POS &amp; Udhaar workspace.
+                  <div className="row-flex" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      id="btn-auth-mode-signin"
+                      className={`btn btn-sm ${emailMode === 'signin' ? 'btn-primary' : ''}`}
+                      onClick={() => {
+                        setEmailMode('signin');
+                        setAuthLocalErr(null);
+                      }}
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      id="btn-auth-mode-signup"
+                      className={`btn btn-sm ${emailMode === 'signup' ? 'btn-primary' : ''}`}
+                      onClick={() => {
+                        setEmailMode('signup');
+                        setAuthLocalErr(null);
+                      }}
+                    >
+                      Register
+                    </button>
                   </div>
                 </div>
+
+                {/* Email & Password Form */}
+                <form onSubmit={handleEmailAuthSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {emailMode === 'signup' && (
+                    <div>
+                      <label className="field-label" htmlFor="auth-owner-name">
+                        Your Name
+                      </label>
+                      <input
+                        id="auth-owner-name"
+                        type="text"
+                        className="input"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        placeholder="e.g. Rajesh Gupta"
+                        value={authName}
+                        onChange={(e) => setAuthName(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <div className="grid-2" style={{ gap: 9 }}>
+                    <div>
+                      <label className="field-label" htmlFor="auth-email">
+                        Email Address
+                      </label>
+                      <input
+                        id="auth-email"
+                        type="email"
+                        autoComplete="email"
+                        className="input"
+                        required
+                        placeholder="owner@myshop.com"
+                        value={authEmail}
+                        onChange={(e) => setAuthEmail(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="field-label" htmlFor="auth-password">
+                        Password
+                      </label>
+                      <input
+                        id="auth-password"
+                        type="password"
+                        autoComplete={emailMode === 'signin' ? 'current-password' : 'new-password'}
+                        className="input"
+                        required
+                        minLength={6}
+                        placeholder="Min 6 characters"
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="row-flex" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
+                    {emailMode === 'signin' ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        style={{ padding: '0 4px', fontSize: '0.76rem', color: 'var(--accent)' }}
+                        disabled={authLoading}
+                        onClick={() => void handleForgotPassword()}
+                      >
+                        <KeyRound size={12} /> Forgot password?
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                        Free for first 100 shops · No credit card
+                      </span>
+                    )}
+
+                    <GlassButton
+                      id="btn-email-auth-submit"
+                      type="submit"
+                      size="md"
+                      material="tinted"
+                      className="bg-[#175CD3] text-white"
+                      disabled={!firebaseEnabled || authLoading}
+                    >
+                      <span className="row-flex" style={{ gap: 6 }}>
+                        <Mail size={14} />
+                        {authLoading
+                          ? 'Please wait…'
+                          : emailMode === 'signin'
+                            ? 'Sign In with Email'
+                            : 'Create Account'}
+                      </span>
+                    </GlassButton>
+                  </div>
+                </form>
+
+                {/* Divider */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                  <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                  <span>OR</span>
+                  <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                </div>
+
+                {/* Google Sign-In */}
                 <GlassButton
                   id="btn-modal-google-signin"
                   size="md"
                   material="tinted"
-                  className="bg-[#0F1A2E] text-white"
+                  className="w-full bg-[#0F1A2E] text-white"
                   disabled={!firebaseEnabled || authLoading}
                   onClick={() => void onSignInWithGoogle()}
                 >
-                  <span className="row-flex" style={{ gap: 7 }}>
+                  <span className="row-flex" style={{ gap: 7, justifyContent: 'center' }}>
                     <GoogleBadgeIcon />
                     {authLoading ? 'Signing in…' : 'Continue with Google'}
                   </span>
@@ -299,14 +502,14 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
             <div>
               <div className="row-flex" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
                 <span className="field-label" style={{ margin: 0 }}>
-                  Your Kirana Stores ({stores.length})
+                  Your Kirana Shops ({stores.length})
                 </span>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
                   onClick={() => setMode('create')}
                 >
-                  <Plus size={14} /> New Kirana Store
+                  <Plus size={14} /> Add New Shop
                 </button>
               </div>
 
@@ -315,10 +518,10 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                   <Sparkles size={18} className="text-[#175CD3]" />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                      No Kirana store created yet
+                      Set up your Kirana shop in 15 seconds
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                      Click <strong>New Kirana Store</strong> to set up your shop name, GST mode, UPI QR, and counter catalog in seconds.
+                      Click <strong>Add New Shop</strong> and enter just your shop name and phone number to start billing.
                     </div>
                   </div>
                 </div>
@@ -337,7 +540,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div className="row-flex" style={{ gap: 6, flexWrap: 'wrap' }}>
                               <strong className="truncate">{s.name}</strong>
-                              <span className="badge badge-accent">{s.taxMode.toUpperCase()} GST</span>
+                              <span className="badge badge-accent">{s.taxMode.toUpperCase()}</span>
                               {isActive && (
                                 <span className="badge badge-green">
                                   <Check size={11} /> Active
@@ -345,7 +548,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                               )}
                             </div>
                             <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                              {s.ownerName} · {s.phone} · State {s.stateCode}
+                              {s.ownerName} · {s.phone}
                               {s.gstin ? ` · GSTIN ${s.gstin}` : ''}
                             </div>
                           </div>
@@ -362,7 +565,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                                 onClose();
                               }}
                             >
-                              {isBusy ? 'Opening…' : 'Open Store'}
+                              {isBusy ? 'Opening…' : 'Open Shop'}
                             </button>
                           )}
                           {confirmDeleteId === s.storeId ? (
@@ -381,7 +584,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                             <button
                               type="button"
                               className="btn btn-sm btn-ghost"
-                              title="Delete Kirana store account"
+                              title="Delete shop account"
                               aria-label={`Delete ${s.name}`}
                               onClick={() => setConfirmDeleteId(s.storeId)}
                             >
@@ -400,7 +603,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
           {/* Built-in Public Demo Store Option */}
           <div>
             <div className="field-label" style={{ marginBottom: 6 }}>
-              Sandbox / Demo Store
+              Demo Shop (Try Without Signing In)
             </div>
             <div className={`store-list-row ${!activeStoreId ? 'active' : ''}`}>
               <div className="row-flex" style={{ gap: 10, minWidth: 0, flex: 1 }}>
@@ -413,7 +616,6 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="row-flex" style={{ gap: 6, flexWrap: 'wrap' }}>
                     <strong>Sharma Kirana &amp; General Store (Demo)</strong>
-                    <span className="badge">53 SKUs · 30 Households · 150-Day Holdout Lab</span>
                     {!activeStoreId && (
                       <span className="badge badge-green">
                         <Check size={11} /> Active
@@ -421,7 +623,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                     )}
                   </div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Explore billing, Udhaar ledger, GST exports &amp; Digital Accountant without sign-in.
+                    Try billing, Udhaar ledger &amp; GST reports right away with sample items.
                   </div>
                 </div>
               </div>
@@ -435,7 +637,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                     onClose();
                   }}
                 >
-                  Switch to Demo
+                  Open Demo
                 </button>
               )}
             </div>
@@ -443,15 +645,31 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
 
           <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <ShieldCheck size={14} className="text-[#059669]" />
-            Store accounts are owner-isolated in Cloud Firestore &amp; verified via Firebase Auth ID tokens on every store API call.
+            Your shop data is private to your account and secured with Firebase Auth.
           </div>
         </div>
       ) : (
+        /* Simplified Quick Shop Creation Form */
         <form onSubmit={handleCreateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!firebaseUser && (
+            <div className="banner banner-blue" style={{ fontSize: '0.8rem' }}>
+              <div className="row-flex" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <span>Sign in with Email or Google first to save your new shop.</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setMode('accounts')}
+                >
+                  Go to Sign In
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="grid-2" style={{ gap: 10 }}>
             <div>
               <label className="field-label" htmlFor="new-store-name">
-                Kirana Store Name *
+                Shop Name *
               </label>
               <input
                 id="new-store-name"
@@ -459,7 +677,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                 required
                 minLength={2}
                 maxLength={100}
-                placeholder="e.g. Mahalaxmi Kirana & General Store"
+                placeholder="e.g. Mahalaxmi Kirana Store"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoFocus
@@ -468,7 +686,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
 
             <div>
               <label className="field-label" htmlFor="new-store-owner">
-                Owner / Proprietor Name *
+                Owner Name *
               </label>
               <input
                 id="new-store-owner"
@@ -484,7 +702,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
 
             <div>
               <label className="field-label" htmlFor="new-store-phone">
-                Shop Mobile / WhatsApp *
+                Mobile / WhatsApp Number *
               </label>
               <input
                 id="new-store-phone"
@@ -499,44 +717,8 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
             </div>
 
             <div>
-              <label className="field-label" htmlFor="new-store-state">
-                GST State Code *
-              </label>
-              <select
-                id="new-store-state"
-                className="select"
-                value={stateCode}
-                onChange={(e) => setStateCode(e.target.value)}
-              >
-                {INDIAN_STATE_CODES.map((st) => (
-                  <option key={st.code} value={st.code}>
-                    {st.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="field-label" htmlFor="new-store-address">
-              Shop Address &amp; City *
-            </label>
-            <input
-              id="new-store-address"
-              className="input"
-              required
-              minLength={3}
-              maxLength={250}
-              placeholder="Shop 12, Main Market, Sector 4, Jaipur 302017"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </div>
-
-          <div className="grid-2" style={{ gap: 10 }}>
-            <div>
               <label className="field-label" htmlFor="new-store-tax">
-                GST Mode *
+                Shop GST Type *
               </label>
               <select
                 id="new-store-tax"
@@ -544,88 +726,27 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                 value={taxMode}
                 onChange={(e) => setTaxMode(e.target.value as StoreTaxMode)}
               >
-                <option value="unregistered">Unregistered (Bill of Supply / Non-GST)</option>
-                <option value="composition">Composition Scheme (Flat 1%)</option>
-                <option value="regular">Regular GST (CGST + SGST + GSTR-1)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="new-store-gstin">
-                GSTIN (Optional — 15 chars)
-              </label>
-              <input
-                id="new-store-gstin"
-                className="input mono"
-                maxLength={15}
-                placeholder="08AABCS1429B1Z5"
-                value={gstin}
-                onChange={(e) => setGstin(e.target.value.toUpperCase())}
-              />
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="new-store-upi">
-                Store UPI ID / VPA (Optional)
-              </label>
-              <input
-                id="new-store-upi"
-                className="input mono"
-                maxLength={80}
-                placeholder="mykirana@okaxis"
-                value={upiVpa}
-                onChange={(e) => setUpiVpa(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="new-store-lang">
-                Default Language
-              </label>
-              <select
-                id="new-store-lang"
-                className="select"
-                value={lang}
-                onChange={(e) => setLang(e.target.value as StoreLang)}
-              >
-                <option value="hinglish">Hinglish (English + Hindi)</option>
-                <option value="hindi">हिन्दी (Hindi)</option>
-                <option value="english">English</option>
+                <option value="unregistered">Small Shop — No GST (Retail Memo)</option>
+                <option value="composition">Composition GST (1% Quarterly)</option>
+                <option value="regular">Regular GST (MRP Inclusive + GSTR-1)</option>
               </select>
             </div>
           </div>
 
-          <div className="grid-2" style={{ gap: 10 }}>
-            <div>
-              <label className="field-label" htmlFor="new-store-owner-pin">
-                Counter Owner PIN (4–8 digits)
-              </label>
-              <input
-                id="new-store-owner-pin"
-                type="password"
-                inputMode="numeric"
-                className="input mono"
-                minLength={4}
-                maxLength={8}
-                value={ownerPin}
-                onChange={(e) => setOwnerPin(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="new-store-helper-pin">
-                Counter Helper PIN (4–8 digits)
-              </label>
-              <input
-                id="new-store-helper-pin"
-                type="password"
-                inputMode="numeric"
-                className="input mono"
-                minLength={4}
-                maxLength={8}
-                value={helperPin}
-                onChange={(e) => setHelperPin(e.target.value)}
-              />
-            </div>
+          <div>
+            <label className="field-label" htmlFor="new-store-address">
+              City / Market Address *
+            </label>
+            <input
+              id="new-store-address"
+              className="input"
+              required
+              minLength={3}
+              maxLength={250}
+              placeholder="e.g. Main Market, Sector 4, Jaipur"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
           </div>
 
           <div
@@ -642,8 +763,8 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
             <Switch
               size="md"
               color="#175CD3"
-              label="Pre-load 53 Indian Kirana Starter SKUs (loose 0% & packed 5%/18%/40%)"
-              description="Adds common Atta, Sugar, Dal, Rice, Oil & FMCG items with GST 2.0 HSN slabs (starts with 0 bills & 0 customers)."
+              label="Pre-load 53 common Kirana items (Atta, Dal, Sugar, Oil, FMCG)"
+              description="Ready to bill immediately at MRP or discount (starts with 0 bills & 0 customers)."
               checked={seedSampleCatalog}
               onChange={(checked) => setSeedSampleCatalog(checked)}
             />
@@ -651,10 +772,125 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
               size="md"
               color="#12B76A"
               label="Home Delivery Enabled"
-              description="Shows delivery badge & WhatsApp delivery slot templates."
+              description="Shows delivery badge & WhatsApp delivery options."
               checked={deliveryEnabled}
               onChange={(checked) => setDeliveryEnabled(checked)}
             />
+          </div>
+
+          {/* Collapsible Optional Details (keeps signup super simple!) */}
+          <div
+            style={{
+              borderRadius: 12,
+              border: '1px solid var(--border-subtle)',
+              padding: '10px 12px',
+              background: '#FAFAFC',
+            }}
+          >
+            <button
+              type="button"
+              className="row-flex w-full justify-between"
+              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-primary)' }}
+              onClick={() => setShowOptionalDetails((v) => !v)}
+            >
+              <span>Optional: GSTIN, UPI ID, State, Language &amp; Staff PINs</span>
+              {showOptionalDetails ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            </button>
+
+            {showOptionalDetails && (
+              <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="grid-2" style={{ gap: 10 }}>
+                  <div>
+                    <label className="field-label" htmlFor="new-store-state">
+                      State
+                    </label>
+                    <select
+                      id="new-store-state"
+                      className="select"
+                      value={stateCode}
+                      onChange={(e) => setStateCode(e.target.value)}
+                    >
+                      {INDIAN_STATE_CODES.map((st) => (
+                        <option key={st.code} value={st.code}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="new-store-lang">
+                      App Language
+                    </label>
+                    <select
+                      id="new-store-lang"
+                      className="select"
+                      value={lang}
+                      onChange={(e) => setLang(e.target.value as StoreLang)}
+                    >
+                      <option value="hinglish">Hinglish (English + Hindi)</option>
+                      <option value="hindi">हिन्दी (Hindi)</option>
+                      <option value="english">English</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="new-store-gstin">
+                      GSTIN (Optional — 15 chars)
+                    </label>
+                    <input
+                      id="new-store-gstin"
+                      className="input mono"
+                      maxLength={15}
+                      placeholder="08AABCS1429B1Z5"
+                      value={gstin}
+                      onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="new-store-upi">
+                      Shop UPI ID (Optional)
+                    </label>
+                    <input
+                      id="new-store-upi"
+                      className="input mono"
+                      maxLength={80}
+                      placeholder="mykirana@okaxis"
+                      value={upiVpa}
+                      onChange={(e) => setUpiVpa(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="new-store-owner-pin">
+                      Owner PIN (4–8 digits)
+                    </label>
+                    <input
+                      id="new-store-owner-pin"
+                      type="password"
+                      inputMode="numeric"
+                      className="input mono"
+                      minLength={4}
+                      maxLength={8}
+                      value={ownerPin}
+                      onChange={(e) => setOwnerPin(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="new-store-helper-pin">
+                      Staff / Helper PIN (4–8 digits)
+                    </label>
+                    <input
+                      id="new-store-helper-pin"
+                      type="password"
+                      inputMode="numeric"
+                      className="input mono"
+                      minLength={4}
+                      maxLength={8}
+                      value={helperPin}
+                      onChange={(e) => setHelperPin(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {formErr && <div className="banner banner-red">{formErr}</div>}
@@ -671,14 +907,11 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
               className="bg-[#175CD3] text-white"
               disabled={!firebaseEnabled || submitting || authLoading}
             >
-              <span className="row-flex" style={{ gap: 7 }}>
-                {!firebaseUser && <GoogleBadgeIcon />}
-                {submitting
-                  ? 'Creating Store…'
-                  : firebaseUser
-                    ? 'Create Kirana Store'
-                    : 'Sign in with Google & Create Store'}
-              </span>
+              {submitting
+                ? 'Creating Shop…'
+                : firebaseUser
+                  ? 'Create My Shop'
+                  : 'Sign In First to Create Shop'}
             </GlassButton>
           </div>
         </form>

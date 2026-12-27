@@ -50,9 +50,11 @@ export function drawThermalReceiptCanvas(canvas: HTMLCanvasElement, bill: any, w
   }
 
   lines.push({ text: '--------------------------------------------', font: '11px "JetBrains Mono", monospace' });
-  if (bill.tax_paise > 0) {
+  const mrpTotal = Number(bill.mrp_total_paise || 0);
+  const totalSavings = Number(bill.total_savings_paise || 0);
+  if (mrpTotal > 0 && totalSavings > 0) {
     lines.push({
-      text: `Taxable: ${formatINR(bill.subtotal_paise, true)}  CGST+SGST: ${formatINR(bill.tax_paise, true)}`,
+      text: `MRP Total: ${formatINR(mrpTotal, true)}  You Saved: -${formatINR(totalSavings, true)}`,
       font: '11px "JetBrains Mono", monospace',
     });
   }
@@ -60,6 +62,16 @@ export function drawThermalReceiptCanvas(canvas: HTMLCanvasElement, bill: any, w
     text: `TOTAL: ${formatINR(bill.total_paise, true)}`,
     font: 'bold 16px "JetBrains Mono", monospace',
   });
+  lines.push({
+    text: '(Incl. of all taxes · MRP / Discount only)',
+    font: '10px "Plus Jakarta Sans", sans-serif',
+  });
+  if (bill.tax_mode === 'regular' && Number(bill.tax_paise || 0) > 0) {
+    lines.push({
+      text: `Incl. GST: ${formatINR(bill.tax_paise, true)} (already in MRP)`,
+      font: '10px "JetBrains Mono", monospace',
+    });
+  }
   lines.push({
     text: `Cash ${formatINR(bill.cash_paise)} | UPI ${formatINR(bill.upi_paise)} | Udhaar ${formatINR(bill.udhaar_paise)}`,
     font: '11px "JetBrains Mono", monospace',

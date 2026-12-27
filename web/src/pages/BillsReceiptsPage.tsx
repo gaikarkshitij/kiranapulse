@@ -695,28 +695,36 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
                 </div>
 
                 <div className="surface-subtle p-3.5 text-xs">
-                  <div className="stat-label mb-2">GST &amp; Invoice Totals</div>
+                  <div className="stat-label mb-2">Bill Summary (Incl. of All Taxes)</div>
                   <div className="space-y-1.5">
-                    <div className="flex justify-between">
-                      <span>Taxable Subtotal</span>
-                      <span className="mono">{formatINR(detail.subtotal_paise, true)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>CGST + SGST</span>
-                      <span className="mono">
-                        {formatINR(detail.cgst_paise, true)} + {formatINR(detail.sgst_paise, true)}
-                      </span>
-                    </div>
+                    {Number(detail.mrp_total_paise || 0) > 0 && Number(detail.total_savings_paise || 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span>MRP Total</span>
+                        <span className="mono">{formatINR(detail.mrp_total_paise, true)}</span>
+                      </div>
+                    )}
+                    {Number(detail.item_discount_paise || 0) > 0 && (
+                      <div className="flex justify-between text-[#039855]">
+                        <span>MRP Discount</span>
+                        <span className="mono">−{formatINR(detail.item_discount_paise, true)}</span>
+                      </div>
+                    )}
                     {detail.discount_paise > 0 && (
                       <div className="flex justify-between text-[#039855]">
-                        <span>Discount</span>
+                        <span>Extra Discount</span>
                         <span className="mono">−{formatINR(detail.discount_paise, true)}</span>
                       </div>
                     )}
                     <div className="flex justify-between border-t border-slate-300 pt-1 text-sm font-extrabold">
-                      <span>Net Total</span>
+                      <span>Total Payable</span>
                       <span className="mono text-[#175CD3]">{formatINR(detail.total_paise, true)}</span>
                     </div>
+                    {detail.tax_mode === 'regular' && Number(detail.tax_paise || 0) > 0 && (
+                      <div className="mono pt-1 text-[11px] text-slate-500">
+                        Included GST (in MRP, not added extra): CGST {formatINR(detail.cgst_paise, true)} + SGST{' '}
+                        {formatINR(detail.sgst_paise, true)}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

@@ -317,6 +317,8 @@ def import_products(
             row_errs.append("Sell price / MRP must be > 0")
             sell_val = 0.0
             mrp_val = 0.0
+        elif mrp_val is not None and mrp_val > 0 and sell_val > mrp_val + 1e-6:
+            row_errs.append(f"Sell price (₹{sell_val:g}) cannot exceed MRP (₹{mrp_val:g}) — sell at MRP or discount only")
         if cost_val is None or cost_val < 0:
             cost_val = 0.0
             row_warns.append("Invalid cost price ignored (set to 0)")

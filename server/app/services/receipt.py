@@ -68,10 +68,15 @@ def render_receipt_raster_escpos(bill: dict[str, Any], width_mm: int = 58) -> by
         lines_text.append((f"  {q_str:<16} {amt_str:>16}", font_small, False))
 
     lines_text.append(("-" * 44, font_small, False))
-    if bill.get("tax_paise", 0) > 0:
-        lines_text.append((f"Taxable: Rs {bill['subtotal_paise']/100:.2f}", font_small, False))
-        lines_text.append((f"CGST+SGST: Rs {bill['tax_paise']/100:.2f}", font_small, False))
+    mrp_total = int(bill.get("mrp_total_paise") or 0)
+    total_savings = int(bill.get("total_savings_paise") or 0)
+    if mrp_total > 0 and total_savings > 0:
+        lines_text.append((f"MRP Total: Rs {mrp_total/100:.2f}", font_small, False))
+        lines_text.append((f"You Saved: -Rs {total_savings/100:.2f}", font_small, False))
     lines_text.append((f"TOTAL: Rs {bill['total_paise']/100:.2f}", font_title, False))
+    lines_text.append(("(Incl. of all taxes - MRP/Discount only)", font_small, False))
+    if bill.get("tax_mode") == "regular" and bill.get("tax_paise", 0) > 0:
+        lines_text.append((f"Incl. GST: Rs {bill['tax_paise']/100:.2f} (in MRP)", font_small, False))
     lines_text.append(
         (
             f"Cash {bill['cash_paise']/100:.0f} | UPI {bill['upi_paise']/100:.0f} | Udhaar {bill['udhaar_paise']/100:.0f}",

@@ -117,6 +117,12 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
 
   async function submitNewSku(e: React.FormEvent) {
     e.preventDefault();
+    const mrpVal = Number(skuForm.mrp_rupees);
+    const sellVal = Number(skuForm.sell_rupees);
+    if (mrpVal > 0 && sellVal > mrpVal) {
+      onNotify('Sell price cannot exceed MRP. All items must be sold at MRP or a discount only.', 'error');
+      return;
+    }
     try {
       await apiFetch('/api/v1/products', {
         method: 'POST',
@@ -130,8 +136,8 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
           sell_unit: skuForm.sell_unit,
           is_loose: skuForm.is_loose,
           hsn: skuForm.hsn,
-          mrp_paise: Math.round(Number(skuForm.mrp_rupees) * 100),
-          sell_price_paise: Math.round(Number(skuForm.sell_rupees) * 100),
+          mrp_paise: Math.round(mrpVal * 100),
+          sell_price_paise: Math.round(sellVal * 100),
           cost_price_paise: Math.round(Number(skuForm.cost_rupees) * 100),
           opening_stock_bu: Number(skuForm.opening_bu) || 0,
           reorder_level_bu: Number(skuForm.reorder_bu) || 0,
@@ -316,7 +322,21 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
                       </span>
                     </td>
                     <td className="mono">
-                      {b ? `${formatINR(b.sell_price_paise)} / ${p.sell_unit}` : '—'}
+                      {b ? (
+                        <div>
+                          <strong>{formatINR(b.sell_price_paise)}</strong> / {p.sell_unit}
+                          {Number(b.mrp_paise || 0) > Number(b.sell_price_paise || 0) && (
+                            <div style={{ fontSize: '0.72rem', color: '#039855' }}>
+                              <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', marginRight: 5 }}>
+                                MRP {formatINR(b.mrp_paise)}
+                              </span>
+                              Save {formatINR(Number(b.mrp_paise) - Number(b.sell_price_paise))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                       {p.batches?.length > 1 && <span className="badge" style={{ marginLeft: 6 }}>{p.batches.length} MRPs</span>}
                     </td>
                     <td>
@@ -437,12 +457,18 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
 
               <div className="grid-4">
                 <div>
-                  <label className="field-label">MRP (₹)</label>
+                  <label className="field-label">MRP (₹, Incl. all taxes)</label>
                   <input type="number" className="input mono" value={skuForm.mrp_rupees} onChange={(e) => setSkuForm({ ...skuForm, mrp_rupees: e.target.value })} />
                 </div>
                 <div>
-                  <label className="field-label">Sell Price (₹)</label>
-                  <input type="number" className="input mono" value={skuForm.sell_rupees} onChange={(e) => setSkuForm({ ...skuForm, sell_rupees: e.target.value })} />
+                  <label className="field-label">Sell Price (₹, ≤ MRP)</label>
+                  <input
+                    type="number"
+                    className="input mono"
+                    max={Number(skuForm.mrp_rupees) || undefined}
+                    value={skuForm.sell_rupees}
+                    onChange={(e) => setSkuForm({ ...skuForm, sell_rupees: e.target.value })}
+                  />
                 </div>
                 <div>
                   <label className="field-label">Opening Stock (g/ml/count)</label>
@@ -452,6 +478,9 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ activeRole, onNoti
                   <label className="field-label">Sell Unit</label>
                   <input className="input" value={skuForm.sell_unit} onChange={(e) => setSkuForm({ ...skuForm, sell_unit: e.target.value })} />
                 </div>
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                Items are always billed at MRP or a discount — GST is already included in MRP and never charged extra to customers.
               </div>
 
               <label className="row-flex" style={{ fontSize: 'var(--fs-sm)' }}>

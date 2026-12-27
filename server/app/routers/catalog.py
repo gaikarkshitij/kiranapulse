@@ -58,6 +58,11 @@ def list_products(
 
 @router.post("/products")
 def create_product(req: ProductCreateRequest, conn: sqlite3.Connection = Depends(get_db), user: dict = Depends(require_owner)):
+    if req.mrp_paise > 0 and req.sell_price_paise > req.mrp_paise:
+        raise HTTPException(
+            status_code=400,
+            detail="Selling price cannot exceed MRP. All items must be sold at MRP or a discount only.",
+        )
     now = _now()
     cur = conn.execute(
         """
