@@ -5,6 +5,7 @@ import {
   GlassCard,
 } from '@/components/liquid-glass';
 import { NumberTicker } from '@/components/magicui/number-ticker';
+import { TallyExportPanel } from '@/components/TallyExportPanel';
 import { apiFetch, downloadApiFile } from '@/lib/api';
 import { getAvatarTone, getInitials } from '@/lib/avatar';
 import { formatINR } from '@/lib/format';
@@ -483,6 +484,9 @@ export const ReportsGstPage: React.FC<ReportsGstPageProps> = ({ onNotify }) => {
           </div>
         )}
       </div>
+
+      {/* TallyPrime Day-End Consolidated Vouchers, Ledger Mapping & 7.x JSON */}
+      <TallyExportPanel period={period} onNotify={onNotify} />
 
       {/* GST Summary + Khatabook-Style Udhaar Aging */}
       <div className="grid-2 mb-5">

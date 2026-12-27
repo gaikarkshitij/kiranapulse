@@ -88,6 +88,83 @@ class UpiManualMatchRequest(BaseModel):
     note: str = Field(default="", max_length=200)
 
 
+class TallyConfigUpdateRequest(BaseModel):
+    company_name: str | None = Field(default=None, max_length=120)
+    voucher_mode: Literal["day_end_consolidated", "bill_by_bill"] | None = None
+    cash_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    upi_bank_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    sundry_debtors_group: str | None = Field(default=None, min_length=1, max_length=80)
+    sales_0_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    sales_5_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    sales_18_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    sales_40_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    sales_composition_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    output_cgst_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    output_sgst_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    discount_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    roundoff_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    purchase_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    input_cgst_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    input_sgst_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    sales_return_ledger: str | None = Field(default=None, min_length=1, max_length=80)
+    include_receipts: bool | None = None
+    include_purchases: bool | None = None
+    include_returns: bool | None = None
+    party_ledger_map: dict[str, str] | None = None
+    supplier_ledger_map: dict[str, str] | None = None
+    tally_http_url: str | None = Field(default=None, max_length=120)
+
+
+class PhonePeConfigUpdateRequest(BaseModel):
+    mode: Literal["direct_upi", "phonepe_sandbox", "phonepe_uat", "phonepe_live"] | None = None
+    merchant_id: str | None = Field(default=None, max_length=80)
+    salt_key: str | None = Field(default=None, max_length=160)
+    salt_index: int | None = Field(default=None, ge=1, le=99)
+    provider_id: str | None = Field(default=None, max_length=80)
+    store_id: str | None = Field(default=None, max_length=80)
+    terminal_id: str | None = Field(default=None, max_length=80)
+    edc_terminal_id: str | None = Field(default=None, max_length=80)
+    static_qr_id: str | None = Field(default=None, max_length=80)
+    callback_url: str | None = Field(default=None, max_length=250)
+    enable_dqr: bool | None = None
+    enable_dqr_device: bool | None = None
+    enable_edc: bool | None = None
+    enable_paylink: bool | None = None
+    enable_static_qr: bool | None = None
+    qr_expiry_seconds: int | None = Field(default=None, ge=60, le=1800)
+
+
+class PhonePeInitRequest(BaseModel):
+    solution_type: Literal["DQR", "DQR_DEVICE", "EDC", "PAYLINK", "STATIC_QR"] = "DQR"
+    amount_paise: int = Field(..., ge=100)
+    household_id: int | None = None
+    bill_id: int | None = None
+    mobile_number: str = Field(default="", max_length=15)
+    note: str = Field(default="KiranaPulse POS Payment", max_length=120)
+    expires_in: int | None = Field(default=None, ge=60, le=3600)
+    payment_modes: list[Literal["CARD", "DQR"]] = Field(default_factory=lambda: ["CARD", "DQR"])
+
+
+class PhonePeSimulateRequest(BaseModel):
+    outcome: Literal["PAYMENT_SUCCESS", "PAYMENT_FAILED", "REQUEST_EXPIRED"] = "PAYMENT_SUCCESS"
+    instrument: Literal["UPI", "CARD", "WALLET"] = "UPI"
+
+
+class PhonePeCallbackRequest(BaseModel):
+    response: str = Field(..., min_length=4)
+
+
+class PhonePeRefundRequest(BaseModel):
+    transaction_id: str = Field(..., min_length=4, max_length=60)
+    amount_paise: int | None = Field(default=None, ge=100)
+    reason: str = Field(default="Customer return / refund", max_length=160)
+
+
+class PhonePeTagStaticQrRequest(BaseModel):
+    transaction_id: str = Field(..., min_length=4, max_length=60)
+    bill_id: int
+
+
 class ParkBillRequest(BaseModel):
     label: str = Field(..., min_length=1, max_length=60)
     household_id: int | None = None

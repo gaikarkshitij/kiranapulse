@@ -16,6 +16,7 @@ import {
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
+import { PhonePePartnerSettingsCard } from '@/components/PhonePePartnerSettingsCard';
 import { apiFetch, apiUrl } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 
@@ -163,6 +164,8 @@ export const SettingsCompliancePage: React.FC<SettingsCompliancePageProps> = ({
           </GlassButton>
         </div>
       </div>
+
+      <PhonePePartnerSettingsCard onNotify={onNotify} />
 
       <div className="grid-2 mb-5">
         {/* Store & Tax Settings */}

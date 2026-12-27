@@ -430,7 +430,83 @@ CREATE TABLE IF NOT EXISTS licence (
     signature_hex TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tally_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    company_name TEXT NOT NULL DEFAULT '',
+    voucher_mode TEXT NOT NULL DEFAULT 'day_end_consolidated' CHECK (voucher_mode IN ('day_end_consolidated', 'bill_by_bill')),
+    cash_ledger TEXT NOT NULL DEFAULT 'Cash',
+    upi_bank_ledger TEXT NOT NULL DEFAULT 'UPI Bank Account',
+    sundry_debtors_group TEXT NOT NULL DEFAULT 'Sundry Debtors',
+    sales_0_ledger TEXT NOT NULL DEFAULT 'Sales - Exempt 0%',
+    sales_5_ledger TEXT NOT NULL DEFAULT 'Sales - GST 5%',
+    sales_18_ledger TEXT NOT NULL DEFAULT 'Sales - GST 18%',
+    sales_40_ledger TEXT NOT NULL DEFAULT 'Sales - GST 40%',
+    sales_composition_ledger TEXT NOT NULL DEFAULT 'Composition Sales',
+    output_cgst_ledger TEXT NOT NULL DEFAULT 'Output CGST',
+    output_sgst_ledger TEXT NOT NULL DEFAULT 'Output SGST',
+    discount_ledger TEXT NOT NULL DEFAULT 'Discount Allowed',
+    roundoff_ledger TEXT NOT NULL DEFAULT 'Round Off',
+    purchase_ledger TEXT NOT NULL DEFAULT 'Local Purchases',
+    input_cgst_ledger TEXT NOT NULL DEFAULT 'Input CGST',
+    input_sgst_ledger TEXT NOT NULL DEFAULT 'Input SGST',
+    sales_return_ledger TEXT NOT NULL DEFAULT 'Sales Returns',
+    include_receipts INTEGER NOT NULL DEFAULT 1,
+    include_purchases INTEGER NOT NULL DEFAULT 1,
+    include_returns INTEGER NOT NULL DEFAULT 1,
+    party_ledger_map_json TEXT NOT NULL DEFAULT '{}',
+    supplier_ledger_map_json TEXT NOT NULL DEFAULT '{}',
+    tally_http_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:9000',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS phonepe_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    mode TEXT NOT NULL DEFAULT 'direct_upi' CHECK (mode IN ('direct_upi', 'phonepe_sandbox', 'phonepe_uat', 'phonepe_live')),
+    merchant_id TEXT NOT NULL DEFAULT '',
+    salt_key TEXT NOT NULL DEFAULT '',
+    salt_index INTEGER NOT NULL DEFAULT 1,
+    provider_id TEXT NOT NULL DEFAULT '',
+    store_id TEXT NOT NULL DEFAULT '',
+    terminal_id TEXT NOT NULL DEFAULT '',
+    edc_terminal_id TEXT NOT NULL DEFAULT '',
+    static_qr_id TEXT NOT NULL DEFAULT '',
+    callback_url TEXT NOT NULL DEFAULT '',
+    enable_dqr INTEGER NOT NULL DEFAULT 1,
+    enable_dqr_device INTEGER NOT NULL DEFAULT 1,
+    enable_edc INTEGER NOT NULL DEFAULT 1,
+    enable_paylink INTEGER NOT NULL DEFAULT 1,
+    enable_static_qr INTEGER NOT NULL DEFAULT 1,
+    qr_expiry_seconds INTEGER NOT NULL DEFAULT 300,
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS phonepe_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    transaction_id TEXT NOT NULL UNIQUE,
+    merchant_order_id TEXT NOT NULL DEFAULT '',
+    bill_id INTEGER REFERENCES bills(id),
+    household_id INTEGER REFERENCES households(id),
+    solution_type TEXT NOT NULL CHECK (solution_type IN ('DQR', 'DQR_DEVICE', 'EDC', 'PAYLINK', 'STATIC_QR')),
+    amount_paise INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PAYMENT_PENDING' CHECK (status IN ('PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'REQUEST_EXPIRED', 'CANCELLED', 'REFUNDED')),
+    provider_reference_id TEXT NOT NULL DEFAULT '',
+    utr TEXT NOT NULL DEFAULT '',
+    payment_instrument TEXT NOT NULL DEFAULT '',
+    qr_intent TEXT NOT NULL DEFAULT '',
+    pay_link TEXT NOT NULL DEFAULT '',
+    mobile_number TEXT NOT NULL DEFAULT '',
+    terminal_id TEXT NOT NULL DEFAULT '',
+    store_id TEXT NOT NULL DEFAULT '',
+    expires_at TEXT NOT NULL DEFAULT '',
+    environment TEXT NOT NULL DEFAULT 'sandbox',
+    raw_response_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    by_user_id INTEGER REFERENCES users(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_bills_created_at ON bills(created_at);
+CREATE INDEX IF NOT EXISTS idx_phonepe_txn_status ON phonepe_transactions(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_bills_household ON bills(household_id);
 CREATE INDEX IF NOT EXISTS idx_bill_lines_bill ON bill_lines(bill_id);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
@@ -525,6 +601,9 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
                 "INSERT INTO tax_rates (hsn, rate_bp, cess_bp, effective_from, effective_to, description) VALUES (?, ?, ?, ?, ?, ?)",
                 missing,
             )
+
+    conn.execute("INSERT OR IGNORE INTO tally_config (id) VALUES (1)")
+    conn.execute("INSERT OR IGNORE INTO phonepe_config (id) VALUES (1)")
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:

@@ -647,7 +647,7 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
                   </div>
                   {Number(detail.upi_paise || 0) > 0 && (
                     <div className="mt-3 border-t border-slate-200 pt-2.5">
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                         <span className="mono text-[11px] text-slate-600">
                           QR Ref: <strong>{detail.upi_ref || detail.bill_no}</strong>
                         </span>
@@ -656,7 +656,7 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
                         </span>
                       </div>
                       <form
-                        className="flex gap-1.5"
+                        className="flex flex-wrap gap-1.5"
                         onSubmit={async (e) => {
                           e.preventDefault();
                           setSavingUtr(true);
@@ -680,13 +680,13 @@ export const BillsReceiptsPage: React.FC<BillsReceiptsPageProps> = ({
                         }}
                       >
                         <input
-                          className="input input-sm mono flex-1"
-                          placeholder="Enter 12-digit UTR…"
+                          className="input input-sm mono min-w-[130px] flex-1"
+                          placeholder="UTR / Ref No."
                           value={utrInput}
                           onChange={(e) => setUtrInput(e.target.value)}
                           maxLength={40}
                         />
-                        <button type="submit" className="btn btn-sm btn-primary" disabled={savingUtr}>
+                        <button type="submit" className="btn btn-sm btn-primary shrink-0" disabled={savingUtr}>
                           {savingUtr ? '…' : 'Save UTR'}
                         </button>
                       </form>

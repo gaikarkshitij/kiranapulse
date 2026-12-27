@@ -344,55 +344,6 @@ def generate_gst_returns(conn: sqlite3.Connection, period_yyyy_mm: str | None = 
 
 
 def generate_tally_xml(conn: sqlite3.Connection, period_yyyy_mm: str | None = None) -> str:
-    store = dict(conn.execute("SELECT * FROM store WHERE id = 1").fetchone())
-    fp = period_yyyy_mm or datetime.now(timezone.utc).strftime("%Y-%m")
-    bills = conn.execute(
-        "SELECT * FROM bills WHERE strftime('%Y-%m', created_at) = ? ORDER BY created_at ASC",
-        (fp,),
-    ).fetchall()
+    from . import tally_export
 
-    root = ET.Element("ENVELOPE")
-    header = ET.SubElement(root, "HEADER")
-    ET.SubElement(header, "TALLYREQUEST").text = "Import Data"
-    body = ET.SubElement(root, "BODY")
-    imp = ET.SubElement(body, "IMPORTDATA")
-    req_desc = ET.SubElement(imp, "REQUESTDESC")
-    ET.SubElement(req_desc, "REPORTNAME").text = "Vouchers"
-    static_vars = ET.SubElement(req_desc, "STATICVARIABLES")
-    ET.SubElement(static_vars, "SVCURRENTCOMPANY").text = store["name"]
-    req_data = ET.SubElement(imp, "REQUESTDATA")
-
-    for b in bills:
-        msg = ET.SubElement(req_data, "TALLYMESSAGE", {"xmlns:UDF": "TallyUDF"})
-        vch = ET.SubElement(msg, "VOUCHER", {"VCHTYPE": "Sales", "ACTION": "Create"})
-        ET.SubElement(vch, "DATE").text = b["created_at"][:10].replace("-", "")
-        ET.SubElement(vch, "VOUCHERTYPENAME").text = "Sales"
-        ET.SubElement(vch, "VOUCHERNUMBER").text = b["bill_no"]
-        party = b["buyer_name_snapshot"] or "Cash"
-        ET.SubElement(vch, "PARTYLEDGERNAME").text = party
-        ET.SubElement(vch, "NARRATION").text = f"KiranaPulse POS Bill {b['bill_no']} ({b['tax_mode']})"
-
-        # Party debit
-        le_party = ET.SubElement(vch, "ALLLEDGERENTRIES.LIST")
-        ET.SubElement(le_party, "LEDGERNAME").text = party
-        ET.SubElement(le_party, "ISDEEMEDPOSITIVE").text = "Yes"
-        ET.SubElement(le_party, "AMOUNT").text = f"-{b['total_paise'] / 100:.2f}"
-
-        # Sales credit
-        le_sales = ET.SubElement(vch, "ALLLEDGERENTRIES.LIST")
-        ET.SubElement(le_sales, "LEDGERNAME").text = "Local Sales"
-        ET.SubElement(le_sales, "ISDEEMEDPOSITIVE").text = "No"
-        ET.SubElement(le_sales, "AMOUNT").text = f"{b['subtotal_paise'] / 100:.2f}"
-
-        if b["cgst_paise"] > 0:
-            le_c = ET.SubElement(vch, "ALLLEDGERENTRIES.LIST")
-            ET.SubElement(le_c, "LEDGERNAME").text = "Output CGST"
-            ET.SubElement(le_c, "ISDEEMEDPOSITIVE").text = "No"
-            ET.SubElement(le_c, "AMOUNT").text = f"{b['cgst_paise'] / 100:.2f}"
-        if b["sgst_paise"] > 0:
-            le_s = ET.SubElement(vch, "ALLLEDGERENTRIES.LIST")
-            ET.SubElement(le_s, "LEDGERNAME").text = "Output SGST"
-            ET.SubElement(le_s, "ISDEEMEDPOSITIVE").text = "No"
-            ET.SubElement(le_s, "AMOUNT").text = f"{b['sgst_paise'] / 100:.2f}"
-
-    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+    return tally_export.generate_tally_xml(conn, period_yyyy_mm=period_yyyy_mm)
