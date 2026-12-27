@@ -4,11 +4,43 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <style>@layer properties, theme, base, app-components, utilities;</style>
-    <title>KiranaPulse — Local-First POS, Udhaar &amp; Household Replenishment</title>
+    <title>KiranaPulse – Kirana Store Billing, Udhaar Khata &amp; Offline POS</title>
     <meta
       name="description"
-      content="Offline-first retail POS, GST accounting, DPDP-compliant household ledger, holdout-measured replenishment nudges, and local Gemma 4 E2B AI for Indian kirana stores."
+      content="Bill in under 30 seconds, manage udhaar, print GST receipts and accept UPI — even offline. Try the free KiranaPulse demo, no credit card needed."
     />
+    <link rel="canonical" href="https://kiranapulse.cloud.run/" />
+    <meta name="theme-color" content="#0F1A2E" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KiranaPulse" />
+    <meta property="og:url" content="https://kiranapulse.cloud.run/" />
+    <meta property="og:title" content="KiranaPulse – Kirana Store Billing, Udhaar Khata &amp; Offline POS" />
+    <meta
+      property="og:description"
+      content="Bill in under 30 seconds, manage udhaar, print GST receipts and accept UPI — even offline. Try the free demo, no credit card needed."
+    />
+    <meta property="og:locale" content="en_IN" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="KiranaPulse – Kirana Store Billing, Udhaar Khata &amp; Offline POS" />
+    <meta
+      name="twitter:description"
+      content="Bill in under 30 seconds, manage udhaar, print GST receipts and accept UPI — even offline. Try the free demo, no credit card needed."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "KiranaPulse",
+        "url": "https://kiranapulse.cloud.run/",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web browser, Windows, macOS, Linux",
+        "description": "Billing, udhaar khata, GST bills and UPI payments for Indian kirana shops. Works without internet when installed on the shop computer.",
+        "inLanguage": ["en-IN", "hi-IN"],
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,7 +57,7 @@
         <div>
           <div style="font-weight:800;font-size:18px;color:#0F172A;">Loading KiranaPulse…</div>
           <div id="kp-boot-status" style="margin-top:6px;font-size:13px;color:#64748B;">
-            Initializing local POS, Bahi-Khata &amp; Gemma 4 workspace
+            Opening billing &amp; udhaar khata
           </div>
         </div>
       </div>

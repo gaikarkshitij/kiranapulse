@@ -484,6 +484,11 @@ export function App() {
           onEnterPortal={() => navigatePortal('app', 'pos')}
           onOpenSignIn={openStoreModal}
           onOpenDocs={() => navigatePortal('docs')}
+          onLanguageChange={setUiLang}
+          largeFont={largeFont}
+          onToggleLargeFont={() => setLargeFont((v) => !v)}
+          highContrast={highContrast}
+          onToggleHighContrast={() => setHighContrast((v) => !v)}
         />
       ) : portalView === 'docs' ? (
         <DocsPage
