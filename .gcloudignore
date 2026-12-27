@@ -1,0 +1,31 @@
+# Exclude VCS, local secrets, dev environments, ML weights, and frontend source/node_modules
+# Keep runtime artifacts: vendor/, web/dist/, server/app/, server/run_server.py, Procfile
+.git/
+.gitignore
+.firebaserc
+.env*
+server/.venv/
+server/data/
+server/tests/
+server/.pytest_cache/
+web/node_modules/
+web/src/
+web/public/
+web/package-lock.json
+docs/
+start.sh
+**/__pycache__/
+*.pyc
+*.pyo
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+*.litertlm
+*.xnnpack_cache
+*.part
+*.db
+*.db-wal
+*.db-shm

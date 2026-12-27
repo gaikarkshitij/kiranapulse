@@ -1,10 +1,14 @@
-# Python backend
+# Python backend & Cloud Run vendored dependencies
 server/.venv/
+vendor/
 **/__pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
 **/.pytest_cache/
+
+# Local Google Cloud / Firebase project binding
+.firebaserc
 
 # Local SQLite database, backups, snapshots & Gemma 4 E2B model weights (2.5+ GB)
 server/data/*.db

@@ -5,7 +5,12 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # .../server
 PROJECT_ROOT = BASE_DIR.parent  # .../kiranapulse
-DATA_DIR = Path(os.environ.get("KIRANAPULSE_DATA_DIR", BASE_DIR / "data"))
+_DEFAULT_DATA_DIR = (
+    Path("/tmp/kiranapulse_data")
+    if os.environ.get("K_SERVICE")
+    else BASE_DIR / "data"
+)
+DATA_DIR = Path(os.environ.get("KIRANAPULSE_DATA_DIR", _DEFAULT_DATA_DIR))
 DB_PATH = Path(os.environ.get("KIRANAPULSE_DB_PATH", DATA_DIR / "kiranapulse.db"))
 SNAPSHOT_DIR = DATA_DIR / "snapshots"
 BACKUP_DIR = DATA_DIR / "backups"

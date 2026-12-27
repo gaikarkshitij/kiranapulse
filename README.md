@@ -1,13 +1,20 @@
-# KiranaPulse — Local-First Kirana POS, Accounting, DPDP Compliance & Household Replenishment
+# KiranaPulse — Open-Source Kirana POS, GST Billing, Udhaar Khata & Gemma 4 E2B Digital Accountant
 
-End-to-end local web application implementing **KiranaPulse PRD v4.0** (`../KiranaPulse_PRD_v4.md`), designed to run 100% locally on your machine today (`http://localhost:8765`) and package cleanly into **macOS (`.dmg`)** and **Windows (`.msi`)** desktop apps via **Tauri v2** without rewriting the UI or business logic.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+**Live Demo (Google Cloud Run):** https://kiranapulse-712771355024.asia-southeast1.run.app
+
+Open-source, local-first web application implementing **[KiranaPulse PRD v4.0](./docs/KiranaPulse_PRD_v4.md)** — built for Indian kirana stores with sub-30s Counter POS billing, 58mm/80mm thermal & A4 GST invoices, Khatabook-inspired Udhaar Bahi-Khata, DPDP Act compliance, holdout-measured replenishment nudges, and an on-device **Gemma 4 E2B Digital Accountant**.
+
+Designed to run locally (`http://localhost:8765`), host serverless on **Google Cloud Run**, and package cleanly into **macOS (`.dmg`)** and **Windows (`.msi`)** desktop apps via **Tauri v2** without rewriting the UI or business logic.
 
 ---
 
 ## Quick Start (Local Hosting)
 
 ```bash
-cd /home/antigravity/kiranapulse
+git clone https://github.com/gaikarkshitij/kiranapulse.git
+cd kiranapulse
 chmod +x start.sh
 ./start.sh
 ```
@@ -24,7 +31,7 @@ Then open `http://localhost:8765` in your browser.
 
 ## Running Local Gemma 4 E2B Models
 
-KiranaPulse explicitly supports all three requested Gemma 4 E2B checkpoints in **Digital Accountant (`Digital Accountant` tab)**:
+KiranaPulse explicitly supports all three Gemma 4 E2B checkpoints in **Digital Accountant (`Digital Accountant` tab)**:
 
 | Model ID | Format | Best Runtime |
 |---|---|---|
@@ -32,13 +39,13 @@ KiranaPulse explicitly supports all three requested Gemma 4 E2B checkpoints in *
 | `google/gemma-4-E2B-it` | HuggingFace Safetensors (IT, 128K context) | **HuggingFace Transformers** (`pip install torch transformers`) or convert to `.litertlm` |
 | `google/gemma-4-E2B` | HuggingFace Safetensors (Base) | **HuggingFace Transformers** for custom fine-tuning / completion |
 
-### Option A — 1-Click In-App Download (Recommended)
+### Option A — 1-Click In-App Download (Local Desktop / Server)
 1. Open **Digital Accountant** inside KiranaPulse.
 2. Click **Download Desktop `.litertlm` (2.47 GB)** (resumable download from HuggingFace into `server/data/models/gemma-4-E2B-it.litertlm`, ungated Apache-2.0).
 3. Once downloaded, every AI task (*WhatsApp/Parchi Order Importer*, *Craft Nudge*, *Digital Accountant Chat*, *Auto-Classify SKU*) automatically switches from the instant **Offline Rule Engine** to local **Gemma 4 E2B**.
 
-### Option B — Browser WebGPU (`@litert-lm/core`)
-- In Chrome/Edge with WebGPU enabled, click **Load from HF (WebGPU)** or pick a local `.litertlm` file directly in the browser — inference executes client-side on your GPU with zero backend AI load.
+### Option B — Browser WebGPU (`@litert-lm/core`) — Works on Cloud Run Too!
+- In Chrome/Edge with WebGPU enabled, click **Load from HF (WebGPU)** or pick a local `.litertlm` file directly in the browser — Gemma 4 E2B runs client-side on your own GPU even when accessing the hosted Cloud Run app.
 
 ### Option C — Standalone `litert-lm serve`
 ```bash
@@ -54,16 +61,26 @@ Then select `google/gemma-4-E2B-it` (or `google/gemma-4-E2B`) and runtime `hf_tr
 
 ---
 
+## Hosting on Google Cloud Run
+
+KiranaPulse includes Cloud Run support out of the box ([`Procfile`](./Procfile), [`server/requirements-cloudrun.txt`](./server/requirements-cloudrun.txt), [`.gcloudignore`](./.gcloudignore)):
+
+- Automatically binds `0.0.0.0:${PORT:-8080}` and initializes an ephemeral SQLite demo database under `/tmp/kiranapulse_data` when `K_SERVICE` is detected.
+- Serves the built React 19 + Tailwind v4 + Liquid Glass UI v3.1 frontend (`web/dist/`) directly from FastAPI with `Cache-Control: no-store` on `index.html`.
+- Uses the instant **Offline Rule Engine** server-side and supports client-side **Browser WebGPU Gemma 4 E2B** (`@litert-lm/core`) with zero server GPU cost.
+
+---
+
 ## Implemented PRD v4.0 Capabilities
 
-- **Sub-30s Counter POS:** Hinglish/Devanagari phonetic + trigram search (`"chini"`, `"चीनी"`, `"sarson tel"`), barcode scanner burst detection, `₹` amount-based loose billing (`"₹50 sugar"`), RS-232/USB-serial weighing scale (`F8` + live simulator), multi-MRP batch picker, `F9` parked bills, split Cash + UPI + Udhaar with Owner PIN credit override, dynamic UPI QR (`upi://pay?...`) + 1-key **UPI Mila**, and Hindi+English raster thermal receipt preview + ESC/POS `.bin` download.
+- **Sub-30s Counter POS & Receipt Register:** Hinglish/Devanagari phonetic + trigram search (`"chini"`, `"चीनी"`, `"sarson tel"`), barcode scanner burst detection, `₹` amount-based loose billing (`"₹50 sugar"`), RS-232/USB-serial weighing scale (`F8` + live simulator), multi-MRP batch picker, `F9` parked bills, Cash Change Calculator, split Cash + UPI + Udhaar with Owner PIN credit override, dynamic UPI QR (`upi://pay?...`) + 1-key **UPI Mila**, 58mm/80mm thermal raster preview, A4 GST Tax Invoice, WhatsApp digital receipt share, ESC/POS `.bin` download, and Sales Returns / GST Credit Notes with automatic stock reversal.
 - **Canonical Household Replenishment & Holdout Lift Lab:** 2-day top-up merging, `>2.5x` long-gap filtering, median baseline + Monthly-Ration Day detector, leakage win-back, 7-day consolidated baskets, deterministic SHA-256 **15% random holdout**, **Incremental Retained Revenue (`₹/mo`) + 95% CI**, and 90-day **Model Governance** backtest against naive last-interval baseline.
 - **Compliant WhatsApp Queue:** `whatsapp://send` / `wa.me` deep links (owner always hits Send), delivery-aware Hindi/Hinglish/English/Marathi/Telugu templates, quiet hours (`21:00–09:00` + demo override), 14-day & 2/month household caps, 3-miss suppression, `"Order aaya"` → Pending Orders → 1-click POS load.
 - **DPDP Act & GST Accounting:** Versioned consent log, immediate `"STOP"` opt-out, lawful erasure (defers when udhaar > ₹0, retains B2B GSTIN invoices 72 months, anonymizes B2C), printable Hindi counter poster, breach notice generator, AES-256-GCM encrypted backups with verified Recovery Key, GSTR-1 JSON, CMP-08, GSTR-4, GSTR-3B, and Tally XML export.
 
 ---
 
-## Packaging for macOS & Windows Later (Tauri v2 Path)
+## Packaging for macOS & Windows (Tauri v2 Path)
 
 The project is split cleanly so desktop packaging requires no app rewrite:
 1. `web/dist/` compiles to static HTML/JS/CSS for Tauri's `frontendDist` (WebView2 on Windows 10 22H2 / Windows 11, WKWebView on macOS).
@@ -71,9 +88,11 @@ The project is split cleanly so desktop packaging requires no app rewrite:
 
 ---
 
-## Tests
+## Tests & Contributing
 
 ```bash
-cd /home/antigravity/kiranapulse/server && .venv/bin/pytest -v
-cd /home/antigravity/kiranapulse/web && npx tsc --noEmit && npm run build
+cd server && .venv/bin/pytest -v
+cd ../web && npx tsc -b --noEmit && npm run build
 ```
+
+See [DESIGN.md](./DESIGN.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) for architecture and contribution guidelines. Licensed under the [MIT License](./LICENSE).

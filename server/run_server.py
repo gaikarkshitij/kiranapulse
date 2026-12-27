@@ -3,8 +3,21 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import sys
+from pathlib import Path
 
 import uvicorn
+
+SERVER_DIR = Path(__file__).resolve().parent
+if str(SERVER_DIR) not in sys.path:
+    sys.path.insert(0, str(SERVER_DIR))
+
+try:
+    import sqlite3 as _stdlib_sqlite3  # noqa: F401
+except ImportError:
+    import pysqlite3  # type: ignore[import-not-found]
+
+    sys.modules["sqlite3"] = pysqlite3
 
 
 def _bind_dual_stack(port: int) -> list[socket.socket]:
@@ -37,7 +50,14 @@ def _bind_dual_stack(port: int) -> list[socket.socket]:
 
 
 async def main() -> None:
-    port = int(os.environ.get("KIRANAPULSE_PORT", "8765"))
+    if os.environ.get("K_SERVICE"):
+        port = int(os.environ.get("PORT", "8080"))
+        config = uvicorn.Config("app.main:app", host="0.0.0.0", port=port, log_level="info")
+        server = uvicorn.Server(config)
+        await server.serve()
+        return
+
+    port = int(os.environ.get("PORT") or os.environ.get("KIRANAPULSE_PORT") or "8765")
     sockets = _bind_dual_stack(port)
     config = uvicorn.Config("app.main:app", host="0.0.0.0", port=port, log_level="info")
     server = uvicorn.Server(config)
