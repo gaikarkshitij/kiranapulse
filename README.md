@@ -97,6 +97,8 @@ KiranaPulse includes Cloud Run support out of the box ([`Procfile`](./Procfile),
 
 ## Packaging for macOS & Windows (Tauri v2 Path)
 
+> **Coming soon:** a one-click KiranaPulse app for Windows 10/11 and macOS (Apple silicon & Intel) that works fully offline. No release date yet — watch [Releases](https://github.com/gaikarkshitij/kiranapulse/releases). Until then, use the free web portal at https://kiranapulse.cloud.run or run `./start.sh` from this repo.
+
 The project is split cleanly so desktop packaging requires no app rewrite:
 1. `web/dist/` compiles to static HTML/JS/CSS for Tauri's `frontendDist` (WebView2 on Windows 10 22H2 / Windows 11, WKWebView on macOS).
 2. `server/` can either run as a Tauri sidecar (`pyinstaller` / embedded Python + `litert-lm`) or its pure domain logic can be ported module-by-module to Rust while keeping the exact SQLite schema (`server/app/db.py`) and HTTP contract unchanged.

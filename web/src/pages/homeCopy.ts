@@ -54,6 +54,7 @@ export interface HomeCopy {
     askAnswer: string;
   };
   strip: string[];
+  desktop: { badge: string; title: string; desc: string; platforms: string[]; note: string; cta: string };
   features: {
     badge: string;
     h2: string;
@@ -166,6 +167,15 @@ const english: HomeCopy = {
     'Works with barcode scanners & weighing scales',
     'Monthly GST reports ready for your CA',
   ],
+  desktop: {
+    badge: 'Coming soon',
+    title: 'KiranaPulse app for Windows and Mac',
+    desc:
+      'Download it, double-click, and start billing — no technical setup, no internet needed. All your bills and udhaar stay on your shop computer. Until it is ready, use the free web portal today, or ask someone technical to install the free version from GitHub.',
+    platforms: ['Windows 10 & 11', 'Mac (Apple & Intel)', 'Works without internet'],
+    note: 'No launch date yet — we will announce it here and on GitHub first.',
+    cta: 'Get notified on GitHub',
+  },
   features: {
     badge: 'Everything your counter needs',
     h2: 'Less writing, faster billing, money comes back on time',
@@ -273,7 +283,7 @@ const english: HomeCopy = {
         name: 'Your own computer',
         price: '₹0 forever',
         who: 'For shops that want to work fully offline',
-        points: ['All data stays on your computer', 'Works without internet', 'Open source (MIT licence)'],
+        points: ['All data stays on your computer', 'Works without internet', 'Open source (MIT licence)', 'Windows & Mac app coming soon'],
         cta: 'Read the install guide',
       },
     ],
@@ -328,6 +338,11 @@ const english: HomeCopy = {
         q: 'Can my helper use it without seeing everything?',
         a:
           'Yes. The owner and the helper get separate PINs. Helpers can make bills; returns, credit above the limit, reports and settings need the owner PIN.',
+      },
+      {
+        q: 'Is there an app for Windows or Mac?',
+        a:
+          'A one-click KiranaPulse app for Windows and Mac is coming soon, so you can install it like any other software and bill without internet. Until then, use the free web portal in any browser, or ask someone technical to install the free version from GitHub.',
       },
     ],
   },
@@ -410,6 +425,15 @@ const hindi: HomeCopy = {
     'बारकोड स्कैनर और तराज़ू के साथ काम करता है',
     'CA के लिए महीने की GST रिपोर्ट तैयार',
   ],
+  desktop: {
+    badge: 'जल्द आ रहा है',
+    title: 'Windows और Mac के लिए KiranaPulse ऐप',
+    desc:
+      'डाउनलोड कीजिए, डबल-क्लिक कीजिए और बिल बनाना शुरू — कोई तकनीकी झंझट नहीं, इंटरनेट की ज़रूरत नहीं। सारे बिल और उधार आपकी दुकान के कंप्यूटर पर ही रहेंगे। तब तक आज ही मुफ़्त वेब पोर्टल इस्तेमाल कीजिए, या किसी तकनीकी जानकार से GitHub वाला मुफ़्त वर्ज़न इंस्टॉल करवाइए।',
+    platforms: ['Windows 10 और 11', 'Mac (Apple और Intel)', 'बिना इंटरनेट चलेगा'],
+    note: 'अभी लॉन्च की तारीख तय नहीं — हम सबसे पहले यहाँ और GitHub पर बताएँगे।',
+    cta: 'GitHub पर अपडेट पाएँ',
+  },
   features: {
     badge: 'काउंटर की हर ज़रूरत',
     h2: 'कम लिखना, तेज़ बिलिंग, पैसा समय पर वापस',
@@ -516,7 +540,7 @@ const hindi: HomeCopy = {
         name: 'अपना कंप्यूटर',
         price: 'हमेशा ₹0',
         who: 'जो पूरी तरह बिना इंटरनेट चलाना चाहते हैं',
-        points: ['सारा डेटा आपके कंप्यूटर पर', 'बिना इंटरनेट चलता है', 'ओपन सोर्स (MIT लाइसेंस)'],
+        points: ['सारा डेटा आपके कंप्यूटर पर', 'बिना इंटरनेट चलता है', 'ओपन सोर्स (MIT लाइसेंस)', 'Windows और Mac ऐप जल्द आ रहा है'],
         cta: 'इंस्टॉल गाइड पढ़ें',
       },
     ],
@@ -571,6 +595,11 @@ const hindi: HomeCopy = {
         q: 'क्या हेल्पर सब कुछ देखे बिना इस्तेमाल कर सकता है?',
         a:
           'हाँ। मालिक और हेल्पर के अलग PIN होते हैं। हेल्पर बिल बना सकता है; वापसी, सीमा से ज़्यादा उधार, रिपोर्ट और सेटिंग मालिक के PIN से ही होते हैं।',
+      },
+      {
+        q: 'क्या Windows या Mac के लिए ऐप है?',
+        a:
+          'Windows और Mac के लिए एक-क्लिक KiranaPulse ऐप जल्द आ रहा है, ताकि आप इसे किसी भी दूसरे सॉफ़्टवेयर की तरह इंस्टॉल करके बिना इंटरनेट बिल बना सकें। तब तक किसी भी ब्राउज़र में मुफ़्त वेब पोर्टल इस्तेमाल कीजिए, या किसी तकनीकी जानकार से GitHub वाला मुफ़्त वर्ज़न इंस्टॉल करवाइए।',
       },
     ],
   },
@@ -652,6 +681,15 @@ const hinglish: HomeCopy = {
     'Barcode scanner aur taraazu ke saath chalta hai',
     'CA ke liye mahine ki GST report ready',
   ],
+  desktop: {
+    badge: 'Jald aa raha hai',
+    title: 'Windows aur Mac ke liye KiranaPulse app',
+    desc:
+      'Download kijiye, double-click kijiye aur billing shuru — koi technical jhanjhat nahi, internet ki zaroorat nahi. Saare bill aur udhaar aapki dukaan ke computer par hi rahenge. Tab tak aaj hi free web portal use kijiye, ya kisi technical jaankar se GitHub wala free version install karwaiye.',
+    platforms: ['Windows 10 aur 11', 'Mac (Apple aur Intel)', 'Bina internet chalega'],
+    note: 'Abhi launch date tay nahi — hum sabse pehle yahan aur GitHub par batayenge.',
+    cta: 'GitHub par update paayein',
+  },
   features: {
     badge: 'Counter ki har zaroorat',
     h2: 'Kam likhna, tez billing, paisa time par wapas',
@@ -758,7 +796,7 @@ const hinglish: HomeCopy = {
         name: 'Apna computer',
         price: 'Hamesha ₹0',
         who: 'Jo poori tarah bina internet chalana chahte hain',
-        points: ['Saara data aapke computer par', 'Bina internet chalta hai', 'Open source (MIT licence)'],
+        points: ['Saara data aapke computer par', 'Bina internet chalta hai', 'Open source (MIT licence)', 'Windows aur Mac app jald aa raha hai'],
         cta: 'Install guide padhein',
       },
     ],
@@ -813,6 +851,11 @@ const hinglish: HomeCopy = {
         q: 'Kya helper sab kuch dekhe bina use kar sakta hai?',
         a:
           'Haan. Owner aur helper ke alag PIN hote hain. Helper bill bana sakta hai; return, limit se zyada udhaar, report aur settings owner PIN se hi hote hain.',
+      },
+      {
+        q: 'Kya Windows ya Mac ke liye app hai?',
+        a:
+          'Windows aur Mac ke liye one-click KiranaPulse app jald aa raha hai, taaki aap ise kisi bhi doosre software ki tarah install karke bina internet bill bana sakein. Tab tak kisi bhi browser mein free web portal use kijiye, ya kisi technical jaankar se GitHub wala free version install karwaiye.',
       },
     ],
   },

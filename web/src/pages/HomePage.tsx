@@ -7,6 +7,7 @@ import {
   Bot,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Cloud,
   Contrast,
   Download,
@@ -14,7 +15,9 @@ import {
   FileSpreadsheet,
   HardDrive,
   HeartHandshake,
+  Laptop,
   MessageSquareHeart,
+  Monitor,
   Printer,
   QrCode,
   Receipt,
@@ -462,6 +465,43 @@ export const HomePage: React.FC<HomePageProps> = ({
           </ul>
         </section>
 
+        {/* Windows & Mac app — coming soon (no date promised) */}
+        <section className="portal-desktop-soon" aria-labelledby="desktop-soon-title">
+          <div className="portal-container">
+            <div className="surface surface-pad portal-desktop-card">
+              <div className="portal-desktop-icon" aria-hidden="true">
+                <Laptop size={26} />
+              </div>
+              <div className="portal-desktop-body">
+                <span className="badge badge-blue">
+                  <Clock size={13} aria-hidden="true" /> {c.desktop.badge}
+                </span>
+                <h2 id="desktop-soon-title" className="portal-h3 portal-desktop-title">
+                  {c.desktop.title}
+                </h2>
+                <p className="portal-body">{c.desktop.desc}</p>
+                <ul className="portal-desktop-platforms">
+                  {c.desktop.platforms.map((pf) => (
+                    <li key={pf}>
+                      <Monitor size={14} aria-hidden="true" />
+                      <span>{pf}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="portal-note" style={{ marginTop: 8 }}>{c.desktop.note}</p>
+              </div>
+              <a
+                className="portal-desktop-link"
+                href={`${REPO_URL}/releases`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {c.desktop.cta} <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
+
         {/* Features */}
         <section id="features" tabIndex={-1} className="portal-section" aria-labelledby="features-title">
           <div className="portal-container">
@@ -548,7 +588,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <ul className="portal-plan-list">
                       {plan.points.map((pt) => (
                         <li key={pt}>
-                          <CheckCircle2 size={15} aria-hidden="true" className="shrink-0 text-[#027A48]" />
+                          {pt.includes('Mac') ? (
+                            <Clock size={15} aria-hidden="true" className="shrink-0 text-[#1D4ED8]" />
+                          ) : (
+                            <CheckCircle2 size={15} aria-hidden="true" className="shrink-0 text-[#027A48]" />
+                          )}
                           <span>{pt}</span>
                         </li>
                       ))}
