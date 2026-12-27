@@ -22,11 +22,26 @@ import { formatBytes } from '@/lib/format';
 interface SettingsCompliancePageProps {
   onNotify: (msg: string, kind?: 'info' | 'success' | 'error') => void;
   onStoreUpdated: () => void;
+  isPersonalStore?: boolean;
+  onSyncCloudStoreProfile?: (fields: {
+    name: string;
+    owner_name: string;
+    phone: string;
+    address: string;
+    state_code?: string;
+    gstin?: string;
+    tax_mode: string;
+    upi_vpa?: string;
+    lang?: string;
+    delivery_enabled: boolean;
+  }) => Promise<void>;
 }
 
 export const SettingsCompliancePage: React.FC<SettingsCompliancePageProps> = ({
   onNotify,
   onStoreUpdated,
+  isPersonalStore = false,
+  onSyncCloudStoreProfile,
 }) => {
   const [storeData, setStoreData] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
@@ -61,23 +76,32 @@ export const SettingsCompliancePage: React.FC<SettingsCompliancePageProps> = ({
   async function saveStore(e: React.FormEvent) {
     e.preventDefault();
     try {
+      const payload = {
+        name: form.name,
+        owner_name: form.owner_name,
+        address: form.address,
+        phone: form.phone,
+        state_code: form.state_code,
+        gstin: form.gstin,
+        tax_mode: form.tax_mode,
+        upi_vpa: form.upi_vpa,
+        lang: form.lang,
+        grievance_contact: form.grievance_contact,
+        delivery_enabled: Boolean(form.delivery_enabled),
+        lookahead_days: Number(form.lookahead_days),
+        quiet_override_for_demo: Boolean(form.quiet_override_for_demo),
+      };
       await apiFetch('/api/v1/store', {
         method: 'PATCH',
-        body: JSON.stringify({
-          name: form.name,
-          owner_name: form.owner_name,
-          address: form.address,
-          phone: form.phone,
-          gstin: form.gstin,
-          tax_mode: form.tax_mode,
-          upi_vpa: form.upi_vpa,
-          grievance_contact: form.grievance_contact,
-          delivery_enabled: Boolean(form.delivery_enabled),
-          lookahead_days: Number(form.lookahead_days),
-          quiet_override_for_demo: Boolean(form.quiet_override_for_demo),
-        }),
+        body: JSON.stringify(payload),
       });
-      onNotify('Store settings saved locally', 'success');
+      if (isPersonalStore && onSyncCloudStoreProfile) {
+        await onSyncCloudStoreProfile(payload);
+      }
+      onNotify(
+        isPersonalStore ? 'Store settings saved & synced to Cloud Account' : 'Store settings saved locally',
+        'success',
+      );
       onStoreUpdated();
       loadAll();
     } catch (err: any) {

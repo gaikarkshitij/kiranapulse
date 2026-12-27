@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Owner-only non-PII profile storing display info and the user's currently active Kirana store ID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID (immutable).",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google account avatar URL or empty string.",
+          "maxLength": 2048
+        },
+        "activeStoreId": {
+          "type": "string",
+          "description": "ID of the user's active Kirana store, or empty string when using Demo Store.",
+          "maxLength": 48,
+          "pattern": "^([a-z0-9][a-z0-9-]{3,47})?$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp (Firestore Timestamp, immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile update timestamp (Firestore Timestamp)."
+        }
+      },
+      "required": ["uid", "displayName", "photoURL", "activeStoreId", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "User Private PII",
+      "description": "Strictly owner-only private account PII separated from profile metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID (immutable).",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Owner's Google account email address.",
+          "maxLength": 320
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sync timestamp (Firestore Timestamp)."
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "KiranaStore": {
+      "title": "Kirana Store Account",
+      "description": "Owner-scoped Indian Kirana store profile persisted in Firestore and synchronized to an isolated POS workspace.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "description": "Unique store slug ID matching document ID (immutable).",
+          "minLength": 4,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9][a-z0-9-]{3,47}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the store owner (immutable).",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Kirana store business name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Store proprietor / owner display name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "description": "Store contact phone number (10-15 chars).",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9+ -]{10,15}$"
+        },
+        "address": {
+          "type": "string",
+          "description": "Store street address and city.",
+          "minLength": 3,
+          "maxLength": 250
+        },
+        "stateCode": {
+          "type": "string",
+          "description": "Two-digit Indian GST state code (e.g. 08 for Rajasthan, 27 for Maharashtra).",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[0-9]{2}$"
+        },
+        "gstin": {
+          "type": "string",
+          "description": "Optional 15-character GSTIN or empty string.",
+          "maxLength": 15,
+          "pattern": "^([0-9A-Z]{15})?$"
+        },
+        "taxMode": {
+          "type": "string",
+          "enum": ["unregistered", "composition", "regular"],
+          "description": "GST registration mode for billing and receipts."
+        },
+        "upiVpa": {
+          "type": "string",
+          "description": "Optional UPI VPA for QR payments or empty string.",
+          "maxLength": 80,
+          "pattern": "^([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)?$"
+        },
+        "lang": {
+          "type": "string",
+          "enum": ["hinglish", "hindi", "english"],
+          "description": "Preferred store interface and receipt language."
+        },
+        "deliveryEnabled": {
+          "type": "boolean",
+          "description": "Whether home delivery is enabled for this store."
+        },
+        "seedSampleCatalog": {
+          "type": "boolean",
+          "description": "Whether to pre-populate 46 starter Indian Kirana SKUs when initializing the store workspace (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Store creation timestamp (Firestore Timestamp, immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last store profile update timestamp (Firestore Timestamp)."
+        }
+      },
+      "required": [
+        "storeId",
+        "ownerId",
+        "name",
+        "ownerName",
+        "phone",
+        "address",
+        "stateCode",
+        "gstin",
+        "taxMode",
+        "upiVpa",
+        "lang",
+        "deliveryEnabled",
+        "seedSampleCatalog",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-only non-PII user profile and active Kirana store selection."
+    },
+    "/users_private/{userId}": {
+      "schema": "UserPrivate",
+      "description": "Owner-only private PII (Google email) isolated from profile metadata."
+    },
+    "/stores/{storeId}": {
+      "schema": "KiranaStore",
+      "description": "Owner-scoped Kirana store accounts created by signed-in Google users."
+    }
+  }
+}

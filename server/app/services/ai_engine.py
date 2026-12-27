@@ -13,8 +13,31 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from ..config import AI_MODEL_CATALOG, MODEL_DIR, ensure_directories
+from ..config import AI_MODEL_CATALOG, CLOUD_GEMMA_DEFAULT_MODEL, MODEL_DIR, ensure_directories
 from . import gst_export, messaging, replenishment, search
+
+CLOUD_GEMMA_MODELS = {
+    "gemma-4-26b-a4b-it",
+    "gemma-4-31b-it",
+    "gemma-3-4b-it",
+    "gemma-3-1b-it",
+    "gemma-3-12b-it",
+    "gemma-3-27b-it",
+}
+
+
+def get_cloud_gemma_api_key() -> str:
+    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_AI_API_KEY") or "").strip()
+
+
+def is_cloud_gemma_configured() -> bool:
+    return bool(get_cloud_gemma_api_key())
+
+
+def resolve_cloud_gemma_model(preferred_model: str) -> str:
+    if preferred_model in CLOUD_GEMMA_MODELS:
+        return preferred_model
+    return CLOUD_GEMMA_DEFAULT_MODEL
 
 
 @dataclass
@@ -88,10 +111,15 @@ def get_system_capabilities() -> dict[str, Any]:
         "litert_lm_python_available": litert_py_available,
         "litert_lm_version": litert_py_version,
         "transformers_torch_available": transformers_available,
+        "cloud_gemma_configured": is_cloud_gemma_configured(),
+        "cloud_gemma_default_model": CLOUD_GEMMA_DEFAULT_MODEL,
+        "running_on_cloud_run": bool(os.environ.get("K_SERVICE")),
     }
 
 
 def probe_litert_server(url: str) -> bool:
+    if os.environ.get("K_SERVICE") and ("127.0.0.1" in url or "localhost" in url):
+        return False
     try:
         resp = httpx.get(f"{url.rstrip('/')}/v1/models", timeout=1.0)
         return resp.status_code == 200
@@ -149,6 +177,9 @@ def get_ai_status(conn: sqlite3.Connection) -> dict[str, Any]:
         "litert_server_url": store["ai_litert_server_url"],
         "enable_thinking": bool(store["ai_enable_thinking"]),
         "effective_backend": effective_backend,
+        "cloud_gemma_configured": caps["cloud_gemma_configured"],
+        "cloud_gemma_model": resolve_cloud_gemma_model(store["ai_preferred_model"]),
+        "running_on_cloud_run": caps["running_on_cloud_run"],
         "litert_server_reachable": server_up,
         "local_litert_model_path": str(desktop_model) if desktop_model else None,
         "local_files": local_files,
@@ -166,10 +197,14 @@ def resolve_effective_backend(
     server_up: bool,
     has_local_litert: bool,
 ) -> str:
+    cloud_ready = bool(caps.get("cloud_gemma_configured"))
+
     if preferred_runtime == "local_deterministic":
         return "local_deterministic"
     if preferred_runtime == "browser_webgpu":
         return "browser_webgpu"
+    if preferred_runtime == "cloud_gemma_api":
+        return "cloud_gemma_api" if cloud_ready else "local_deterministic"
     if preferred_runtime == "litert_lm_server":
         return "litert_lm_server" if server_up else "local_deterministic"
     if preferred_runtime == "litert_lm_python":
@@ -177,7 +212,12 @@ def resolve_effective_backend(
     if preferred_runtime == "hf_transformers":
         return "hf_transformers" if caps["transformers_torch_available"] else "local_deterministic"
 
-    # auto resolution
+    # auto resolution:
+    # 1. Explicit Cloud Gemma model or Cloud Run hosting prioritizes hosted Cloud Gemma (zero laptop download).
+    if (preferred_model in CLOUD_GEMMA_MODELS or caps.get("running_on_cloud_run")) and cloud_ready:
+        return "cloud_gemma_api"
+
+    # 2. Local desktop inference when local weights or local server exist.
     if preferred_model == "litert-community/gemma-4-E2B-it-litert-lm":
         if caps["litert_lm_python_available"] and has_local_litert:
             return "litert_lm_python"
@@ -188,6 +228,11 @@ def resolve_effective_backend(
             return "hf_transformers"
         if server_up:
             return "litert_lm_server"
+
+    # 3. Cloud Gemma API fallback if configured even on local hosts without downloaded weights.
+    if cloud_ready:
+        return "cloud_gemma_api"
+
     return "local_deterministic"
 
 
@@ -196,6 +241,14 @@ def start_model_download(model_id: str, variant: str = "desktop") -> dict[str, A
     entry = next((m for m in AI_MODEL_CATALOG if m["id"] == model_id), None)
     if not entry:
         raise ValueError(f"Unknown model {model_id}")
+    if os.environ.get("K_SERVICE"):
+        raise ValueError(
+            "Cloud Run uses hosted Cloud Gemma API or Browser WebGPU — local 2.5 GB disk downloads are disabled on serverless containers."
+        )
+    if entry["format"] == "cloud_gemma_api":
+        raise ValueError(
+            f"{model_id} runs directly in Google Cloud via Gemini API — no local download needed."
+        )
     if entry["format"] != "litertlm":
         raise ValueError(
             f"{model_id} is a HuggingFace Transformers model. Download via `huggingface-cli download {model_id}` after installing `transformers` + `torch`, or choose `litert-community/gemma-4-E2B-it-litert-lm` for 1-click `.litertlm` download."
@@ -443,6 +496,71 @@ def _run_hf_transformers_sync(
         }
 
 
+def _run_cloud_gemma_api_sync(
+    preferred_model: str,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int = 512,
+) -> tuple[dict[str, Any], str]:
+    api_key = get_cloud_gemma_api_key()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured on the server.")
+
+    primary = resolve_cloud_gemma_model(preferred_model)
+    candidates = [primary]
+    for fallback_model in ("gemma-4-26b-a4b-it", "gemma-3-4b-it", "gemma-3-1b-it"):
+        if fallback_model not in candidates:
+            candidates.append(fallback_model)
+
+    combined_prompt = f"{system_prompt}\n\n{user_prompt}"
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": combined_prompt}]}],
+        "generationConfig": {
+            "temperature": 0.25,
+            "maxOutputTokens": max_tokens,
+        },
+    }
+
+    last_err: Exception | None = None
+    t0 = time.monotonic()
+    for candidate_model in candidates:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
+        try:
+            resp = httpx.post(
+                url,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=payload,
+                timeout=45.0,
+            )
+            if resp.status_code in (404, 429, 503):
+                last_err = RuntimeError(f"Cloud Gemma ({candidate_model}) HTTP {resp.status_code}")
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            cands = data.get("candidates") or []
+            parts = (((cands[0] or {}).get("content") or {}).get("parts") or []) if cands else []
+            text_chunks = [str(p.get("text") or "") for p in parts if isinstance(p, dict) and not p.get("thought")]
+            thought_chunks = [str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("thought")]
+            text = "".join(text_chunks).strip()
+            thought = "".join(thought_chunks).strip() or None
+            if not text:
+                last_err = RuntimeError(f"Empty response from Cloud Gemma ({candidate_model})")
+                continue
+            return (
+                {
+                    "text": text,
+                    "thought": thought,
+                    "latency_ms": round((time.monotonic() - t0) * 1000),
+                },
+                candidate_model,
+            )
+        except Exception as exc:
+            last_err = exc
+            continue
+
+    raise RuntimeError(str(last_err or "Cloud Gemma API call failed."))
+
+
 def _invoke_configured_llm_sync(
     conn: sqlite3.Connection,
     system_prompt: str,
@@ -467,6 +585,15 @@ def _invoke_configured_llm_sync(
     server_up = probe_litert_server(server_url)
     local_model = _find_local_litert_model()
     effective = resolve_effective_backend(runtime, model_id, server_url, caps, server_up, local_model is not None)
+
+    if effective == "cloud_gemma_api" and image_bytes is None:
+        try:
+            res, used_model = _run_cloud_gemma_api_sync(
+                model_id, system_prompt, user_prompt, max_tokens=max_tokens
+            )
+            return res, "cloud_gemma_api", used_model, None
+        except Exception as exc:
+            return None, "local_deterministic", model_id, f"cloud_gemma_api error: {exc}"
 
     if effective == "litert_lm_python" and local_model is not None:
         try:
@@ -494,9 +621,13 @@ def _invoke_configured_llm_sync(
             return None, "local_deterministic", model_id, f"transformers error: {exc}"
 
     reason = (
-        "gemma-4-E2B-it.litertlm not downloaded locally yet; using instant Offline Rule Engine. Download model in the Digital Accountant tab to enable Gemma 4 E2B."
-        if model_id == "litert-community/gemma-4-E2B-it-litert-lm"
-        else f"Transformers runtime for {model_id} not installed on this host; using Offline Rule Engine."
+        "Set GEMINI_API_KEY on Cloud Run for zero-download Cloud Gemma AI, or load Browser WebGPU; currently using instant Offline Rule Engine."
+        if caps.get("running_on_cloud_run")
+        else (
+            "gemma-4-E2B-it.litertlm not downloaded locally yet; using instant Offline Rule Engine. Download model or configure GEMINI_API_KEY in Digital Accountant."
+            if model_id == "litert-community/gemma-4-E2B-it-litert-lm"
+            else f"Runtime for {model_id} not configured on this host; using Offline Rule Engine."
+        )
     )
     return None, "local_deterministic", model_id, reason
 

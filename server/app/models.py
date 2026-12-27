@@ -30,6 +30,23 @@ class StoreUpdateRequest(BaseModel):
     onboarding_completed: bool | None = None
 
 
+class TenantSyncRequest(BaseModel):
+    store_id: str = Field(..., min_length=4, max_length=48, pattern=r"^[a-z0-9][a-z0-9-]{3,47}$")
+    name: str = Field(..., min_length=2, max_length=100)
+    owner_name: str = Field(..., min_length=2, max_length=80)
+    phone: str = Field(..., min_length=10, max_length=15, pattern=r"^[0-9+ -]{10,15}$")
+    address: str = Field(..., min_length=3, max_length=250)
+    state_code: str = Field(default="08", min_length=2, max_length=2, pattern=r"^[0-9]{2}$")
+    gstin: str = Field(default="", max_length=15, pattern=r"^([0-9A-Z]{15})?$")
+    tax_mode: Literal["unregistered", "composition", "regular"] = "regular"
+    upi_vpa: str = Field(default="", max_length=80)
+    lang: Literal["hinglish", "hindi", "english"] = "hinglish"
+    delivery_enabled: bool = True
+    seed_sample_catalog: bool = True
+    owner_pin: str = Field(default="1234", min_length=4, max_length=8)
+    helper_pin: str = Field(default="0000", min_length=4, max_length=8)
+
+
 class RecoveryVerifyRequest(BaseModel):
     recovery_key: str
     passphrase_hint: str | None = None
@@ -207,7 +224,15 @@ class BackupRestoreRequest(BaseModel):
 
 class AiConfigUpdateRequest(BaseModel):
     preferred_model: str | None = None
-    preferred_runtime: Literal["auto", "litert_lm_python", "litert_lm_server", "hf_transformers", "browser_webgpu", "local_deterministic"] | None = None
+    preferred_runtime: Literal[
+        "auto",
+        "cloud_gemma_api",
+        "litert_lm_python",
+        "litert_lm_server",
+        "hf_transformers",
+        "browser_webgpu",
+        "local_deterministic",
+    ] | None = None
     litert_server_url: str | None = None
     enable_thinking: bool | None = None
 

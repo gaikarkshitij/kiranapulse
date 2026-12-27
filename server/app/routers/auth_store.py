@@ -5,14 +5,22 @@ import platform
 import sqlite3
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import FileResponse
 
 from ..config import APP_VERSION, BACKUP_DIR, STATUTORY_PACK_VERSION
-from ..models import BackupCreateRequest, BackupRestoreRequest, PinAuthRequest, RecoveryVerifyRequest, StoreUpdateRequest
-from ..seed import reset_and_seed
+from ..db import db_session, get_tenant_db_path, init_db
+from ..models import (
+    BackupCreateRequest,
+    BackupRestoreRequest,
+    PinAuthRequest,
+    RecoveryVerifyRequest,
+    StoreUpdateRequest,
+    TenantSyncRequest,
+)
+from ..seed import reset_and_seed, seed_custom_store
 from ..services import backup, billing
-from .deps import get_current_user, get_db, require_owner
+from .deps import get_current_user, get_db, require_firebase_user, require_owner
 
 router = APIRouter(prefix="/api/v1", tags=["store-auth"])
 
@@ -28,6 +36,104 @@ def health(conn: sqlite3.Connection = Depends(get_db)):
         "tax_mode": store["tax_mode"] if store else "regular",
         "onboarding_completed": bool(store["onboarding_completed"]) if store else False,
     }
+
+
+@router.get("/auth/me")
+def get_firebase_account(firebase_user: dict = Depends(require_firebase_user)):
+    return {"account": firebase_user}
+
+
+@router.post("/tenant/sync")
+def sync_tenant_store(
+    req: TenantSyncRequest,
+    firebase_user: dict = Depends(require_firebase_user),
+):
+    try:
+        tenant_db_path = get_tenant_db_path(firebase_user["uid"], req.store_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    created = not tenant_db_path.exists()
+    if created:
+        init_db(tenant_db_path)
+        with db_session(tenant_db_path) as conn:
+            seed_custom_store(
+                conn,
+                store_id=req.store_id,
+                owner_uid=firebase_user["uid"],
+                name=req.name.strip(),
+                owner_name=req.owner_name.strip(),
+                phone=req.phone.strip(),
+                address=req.address.strip(),
+                state_code=req.state_code.strip(),
+                gstin=req.gstin.strip().upper(),
+                tax_mode=req.tax_mode,
+                upi_vpa=req.upi_vpa.strip(),
+                lang=req.lang,
+                delivery_enabled=req.delivery_enabled,
+                seed_sample_catalog=req.seed_sample_catalog,
+                owner_pin=req.owner_pin,
+                helper_pin=req.helper_pin,
+            )
+    else:
+        with db_session(tenant_db_path) as conn:
+            conn.execute(
+                """
+                UPDATE store
+                SET name = ?, owner_name = ?, phone = ?, address = ?, state_code = ?,
+                    gstin = ?, tax_mode = ?, upi_vpa = ?, lang = ?, delivery_enabled = ?
+                WHERE id = 1
+                """,
+                (
+                    req.name.strip(),
+                    req.owner_name.strip(),
+                    req.phone.strip(),
+                    req.address.strip(),
+                    req.state_code.strip(),
+                    req.gstin.strip().upper(),
+                    req.tax_mode,
+                    req.upi_vpa.strip(),
+                    req.lang,
+                    1 if req.delivery_enabled else 0,
+                ),
+            )
+            conn.execute(
+                "UPDATE users SET name = ? WHERE id = 1",
+                (req.owner_name.strip(),),
+            )
+
+    with db_session(tenant_db_path) as conn:
+        store = dict(conn.execute("SELECT * FROM store WHERE id = 1").fetchone())
+        store.pop("recovery_key_hash", None)
+        store.pop("store_salt", None)
+        owner = dict(conn.execute("SELECT id, name, role, active FROM users WHERE id = 1").fetchone())
+
+    return {
+        "created": created,
+        "store_id": req.store_id,
+        "store": store,
+        "active_user": owner,
+        "firebase_uid": firebase_user["uid"],
+    }
+
+
+@router.delete("/tenant/{store_id}")
+def delete_tenant_store(
+    store_id: str,
+    firebase_user: dict = Depends(require_firebase_user),
+):
+    try:
+        tenant_db_path = get_tenant_db_path(firebase_user["uid"], store_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    removed = False
+    for suffix in ("", "-wal", "-shm"):
+        candidate = tenant_db_path.parent / f"{tenant_db_path.name}{suffix}"
+        if candidate.exists():
+            candidate.unlink()
+            removed = True
+    return {"deleted": True, "removed_local_files": removed, "store_id": store_id}
 
 
 @router.post("/auth/pin")
@@ -149,6 +255,16 @@ def restore_backup(req: BackupRestoreRequest, user: dict = Depends(require_owner
 
 
 @router.post("/demo/reset")
-def reset_demo_data(conn: sqlite3.Connection = Depends(get_db), user: dict = Depends(require_owner)):
+def reset_demo_data(
+    x_store_id: str | None = Header(default=None, alias="X-Store-Id"),
+    conn: sqlite3.Connection = Depends(get_db),
+    user: dict = Depends(require_owner),
+):
+    store_id = (x_store_id or "").strip().lower()
+    if store_id and store_id != "demo":
+        raise HTTPException(
+            status_code=400,
+            detail="Demo reset is only available in the public Demo Store.",
+        )
     reset_and_seed(conn)
     return {"reset": True}

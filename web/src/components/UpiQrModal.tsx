@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, QrCode, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { NumberTicker } from '@/components/magicui/number-ticker';
 import { MotionModal } from '@/components/motion/MotionPrimitives';
-import { apiUrl } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 
 interface UpiQrModalProps {
   open: boolean;
@@ -24,7 +24,29 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   onCancel,
   busy,
 }) => {
-  const qrUrl = apiUrl(`/api/v1/upi-preview-qr.svg?amount_paise=${amountPaise}&note=${encodeURIComponent(storeName || 'KiranaPulse')}`);
+  const [qrObjectUrl, setQrObjectUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    let createdUrl: string | null = null;
+    apiFetch<string>(
+      `/api/v1/upi-preview-qr.svg?amount_paise=${amountPaise}&note=${encodeURIComponent(storeName || 'KiranaPulse')}`,
+    )
+      .then((svgText) => {
+        if (!active) return;
+        const blob = new Blob([svgText], { type: 'image/svg+xml' });
+        createdUrl = URL.createObjectURL(blob);
+        setQrObjectUrl(createdUrl);
+      })
+      .catch(() => {
+        if (active) setQrObjectUrl(null);
+      });
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [open, amountPaise, storeName]);
 
   return (
     <MotionModal
@@ -61,7 +83,13 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
           marginBottom: 14,
         }}
       >
-        <img src={qrUrl} alt="Dynamic UPI Payment QR" style={{ width: 210, height: 210, display: 'block' }} />
+        {qrObjectUrl ? (
+          <img src={qrObjectUrl} alt="Dynamic UPI Payment QR" style={{ width: 210, height: 210, display: 'block' }} />
+        ) : (
+          <div style={{ width: 210, height: 210, display: 'grid', placeItems: 'center', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+            Generating UPI QR…
+          </div>
+        )}
       </div>
 
       <div className="banner" style={{ textAlign: 'left', marginBottom: 14 }}>

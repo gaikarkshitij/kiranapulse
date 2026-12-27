@@ -1,4 +1,7 @@
 let activeUserId = 1;
+let activeStoreId: string | null = null;
+let authTokenProvider: (() => Promise<string | null>) | null = null;
+let tenantResyncHandler: (() => Promise<boolean>) | null = null;
 
 export function setActiveUserId(uid: number) {
   activeUserId = uid;
@@ -6,6 +9,22 @@ export function setActiveUserId(uid: number) {
 
 export function getActiveUserId(): number {
   return activeUserId;
+}
+
+export function setActiveStoreContext(storeId: string | null) {
+  activeStoreId = storeId && storeId !== 'demo' ? storeId : null;
+}
+
+export function getActiveStoreId(): string | null {
+  return activeStoreId;
+}
+
+export function setAuthTokenProvider(provider: (() => Promise<string | null>) | null) {
+  authTokenProvider = provider;
+}
+
+export function setTenantResyncHandler(handler: (() => Promise<boolean>) | null) {
+  tenantResyncHandler = handler;
 }
 
 /**
@@ -22,13 +41,55 @@ export function apiUrl(path: string): string {
   return `${dir}${clean}`;
 }
 
-export async function apiFetch<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers || {});
+async function buildApiHeaders(
+  initHeaders?: HeadersInit,
+  body?: BodyInit | null,
+  includeStoreHeader = true,
+): Promise<Headers> {
+  const headers = new Headers(initHeaders || {});
   headers.set('X-User-Id', String(activeUserId));
-  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+  if (includeStoreHeader && activeStoreId) {
+    headers.set('X-Store-Id', activeStoreId);
+  }
+  if (authTokenProvider && !headers.has('Authorization')) {
+    const token = await authTokenProvider();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+  if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const resp = await fetch(apiUrl(path), { credentials: 'same-origin', ...init, headers });
+  return headers;
+}
+
+export async function apiFetch<T = any>(
+  path: string,
+  init: RequestInit = {},
+  options: { skipStoreHeader?: boolean; retryOnResync?: boolean } = {},
+): Promise<T> {
+  const includeStore = !options.skipStoreHeader;
+  const allowRetry = options.retryOnResync !== false;
+  const headers = await buildApiHeaders(init.headers, init.body, includeStore);
+
+  let resp = await fetch(apiUrl(path), { credentials: 'same-origin', ...init, headers });
+
+  // Transparently re-initialize the user's isolated store SQLite workspace if Cloud Run scaled to zero.
+  if (
+    resp.status === 404 &&
+    resp.headers.get('X-Tenant-Needs-Sync') === '1' &&
+    allowRetry &&
+    includeStore &&
+    activeStoreId &&
+    tenantResyncHandler
+  ) {
+    const synced = await tenantResyncHandler();
+    if (synced) {
+      const retryHeaders = await buildApiHeaders(init.headers, init.body, includeStore);
+      resp = await fetch(apiUrl(path), { credentials: 'same-origin', ...init, headers: retryHeaders });
+    }
+  }
+
   if (!resp.ok) {
     let detail = `HTTP ${resp.status}`;
     try {
@@ -46,6 +107,35 @@ export async function apiFetch<T = any>(path: string, init: RequestInit = {}): P
   return (await resp.text()) as unknown as T;
 }
 
+export async function downloadApiFile(path: string, fallbackFilename: string): Promise<void> {
+  const headers = await buildApiHeaders(undefined, undefined, true);
+  let resp = await fetch(apiUrl(path), { credentials: 'same-origin', headers });
+  if (
+    resp.status === 404 &&
+    resp.headers.get('X-Tenant-Needs-Sync') === '1' &&
+    activeStoreId &&
+    tenantResyncHandler
+  ) {
+    const synced = await tenantResyncHandler();
+    if (synced) {
+      const retryHeaders = await buildApiHeaders(undefined, undefined, true);
+      resp = await fetch(apiUrl(path), { credentials: 'same-origin', headers: retryHeaders });
+    }
+  }
+  if (!resp.ok) {
+    throw new Error(`Download failed (HTTP ${resp.status})`);
+  }
+  const blob = await resp.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = fallbackFilename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+}
+
 export async function streamMunimChat(
   message: string,
   history: { role: 'user' | 'assistant'; content: string }[],
@@ -54,15 +144,33 @@ export async function streamMunimChat(
   onToken: (tok: string) => void,
   onDone: () => void,
 ): Promise<void> {
-  const resp = await fetch(apiUrl('/api/v1/ai/munim-chat/stream'), {
+  const body = JSON.stringify({ message, history, prefer_llm: preferLlm });
+  const headers = await buildApiHeaders(undefined, body, true);
+  let resp = await fetch(apiUrl('/api/v1/ai/munim-chat/stream'), {
     method: 'POST',
     credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-User-Id': String(activeUserId),
-    },
-    body: JSON.stringify({ message, history, prefer_llm: preferLlm }),
+    headers,
+    body,
   });
+
+  if (
+    resp.status === 404 &&
+    resp.headers.get('X-Tenant-Needs-Sync') === '1' &&
+    activeStoreId &&
+    tenantResyncHandler
+  ) {
+    const synced = await tenantResyncHandler();
+    if (synced) {
+      const retryHeaders = await buildApiHeaders(undefined, body, true);
+      resp = await fetch(apiUrl('/api/v1/ai/munim-chat/stream'), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: retryHeaders,
+        body,
+      });
+    }
+  }
+
   if (!resp.ok || !resp.body) {
     throw new Error(`HTTP ${resp.status}`);
   }

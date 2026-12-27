@@ -9,6 +9,7 @@ vendor/
 
 # Local Google Cloud / Firebase project binding
 .firebaserc
+firebase-applet-config.json
 
 # Local SQLite database, backups, snapshots & Gemma 4 E2B model weights (2.5+ GB)
 server/data/*.db

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Bot,
+  Cloud,
   Cpu,
   Download,
   HardDrive,
@@ -55,7 +56,7 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
     {
       role: 'assistant',
       content:
-        'Namaste Ramesh ji 🙏 Main aapka local Digital Accountant hoon. Aap mujhse shop ke udhaar, due ration list, 14-day supplier reorder, ya aaj ka hisaab pooch sakte hain. Jab aap Gemma 4 E2B weights download karenge ya Browser WebGPU load karenge, main seedha us local LLM par run karunga.',
+        'Namaste ji 🙏 Main aapka Digital Accountant hoon. Aap mujhse shop ke udhaar, due ration list, 14-day supplier reorder, ya aaj ka hisaab Hinglish / Hindi / English mein pooch sakte hain — live store data par grounded!',
       badge: 'Ready',
     },
   ]);
@@ -178,9 +179,15 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
           setMessages((prev) => {
             const copy = [...prev];
             const last = copy[copy.length - 1];
+            const badgeLabel =
+              meta.engine_used === 'cloud_gemma_api'
+                ? `Cloud Gemma (${meta.model_id || 'gemma-4-26b-a4b-it'})`
+                : meta.is_llm
+                  ? `Gemma 4 (${meta.engine_used})`
+                  : 'Instant Rule Engine';
             copy[copy.length - 1] = {
               ...last,
-              badge: meta.is_llm ? `Gemma 4 E2B (${meta.engine_used})` : 'Offline Rule Engine',
+              badge: badgeLabel,
               latency: meta.latency_ms,
               thought: meta.thought || undefined,
             };
@@ -220,9 +227,15 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
             <span className={`badge ${status.effective_backend === 'local_deterministic' ? 'badge-blue' : 'badge-green'}`}>
               Active Runtime: {status.effective_backend}
             </span>
-            <span className="badge mono">
-              {status.capabilities.cpu_count} vCPU · {Math.round(status.capabilities.mem_total_mb / 1024)} GB RAM
-            </span>
+            {status.cloud_gemma_configured ? (
+              <span className="badge badge-green">
+                <Cloud size={12} /> Cloud Gemma Live (Zero Download)
+              </span>
+            ) : (
+              <span className="badge mono">
+                {status.capabilities.cpu_count} vCPU · {Math.round(status.capabilities.mem_total_mb / 1024)} GB RAM
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -232,30 +245,42 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
         <div className="glass-hero-band">
           <div className="grid-3">
             <GlassCard className="rounded-2xl border border-slate-200/80 p-4" tint={0.84}>
-              <div className="stat-label text-[#039855]">Active Local AI Engine</div>
-              <div className="stat-value text-lg text-[#039855]">{status.effective_backend}</div>
+              <div className="stat-label text-[#039855]">Active AI Engine</div>
+              <div className="stat-value text-lg text-[#039855]">
+                {status.effective_backend === 'cloud_gemma_api'
+                  ? 'Cloud Gemma API'
+                  : status.effective_backend}
+              </div>
               <div className="stat-sub">
-                litert-lm v{status.capabilities.litert_lm_version || '—'} · 100% private on-device
+                {status.effective_backend === 'cloud_gemma_api'
+                  ? `Hosted ${status.cloud_gemma_model} · Zero laptop download`
+                  : status.running_on_cloud_run
+                    ? 'Web Portal Mode · Grounded in your live store DB'
+                    : `litert-lm v${status.capabilities.litert_lm_version || '—'} · 100% private on-device`}
               </div>
             </GlassCard>
             <GlassCard className="rounded-2xl border border-slate-200/80 p-4" tint={0.84}>
-              <div className="stat-label text-[#175CD3]">Configured Gemma 4 Checkpoint</div>
+              <div className="stat-label text-[#175CD3]">Cloud Gemma (Zero Download)</div>
               <div className="mt-1.5 truncate font-mono text-sm font-bold text-[#0F172A]">
-                {status.preferred_model}
+                {status.cloud_gemma_configured
+                  ? `${status.cloud_gemma_model} · Connected`
+                  : 'Ready to Connect (GEMINI_API_KEY)'}
               </div>
               <div className="stat-sub">
-                {status.local_files?.length > 0
-                  ? `Cached locally (${formatBytes(status.local_files[0].size_bytes)})`
-                  : 'Download weights once for offline LLM'}
+                {status.cloud_gemma_configured
+                  ? 'Runs in Google Cloud — no local download needed'
+                  : 'Set free Google AI Studio key on server for hosted Cloud Gemma 4 / 3 4B'}
               </div>
             </GlassCard>
             <GlassCard className="rounded-2xl border border-slate-200/80 p-4" tint={0.84}>
-              <div className="stat-label">Browser WebGPU &amp; Server</div>
+              <div className="stat-label">Browser WebGPU &amp; Local Mode</div>
               <div className="mt-1.5 text-sm font-bold text-[#0F172A]">
                 WebGPU: {isWebGpuSupported() ? (webLoaded ? 'Loaded' : 'Supported') : 'CPU Fallback'}
               </div>
               <div className="stat-sub">
-                `litert-lm serve` (:9379): {status.litert_server_reachable ? 'Online' : 'Standby'}
+                {status.running_on_cloud_run
+                  ? 'Optional client-side GPU mode or instant Rule Engine'
+                  : `litert-lm serve (:9379): ${status.litert_server_reachable ? 'Online' : 'Standby'}`}
               </div>
             </GlassCard>
           </div>
@@ -271,7 +296,7 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
           <div className="row-flex mb-3 justify-between">
             <div className="row-flex">
               <Bot size={18} color="var(--accent)" />
-              <h3>Digital Accountant Assistant (Grounded in Live SQLite)</h3>
+              <h3>Digital Accountant Assistant (Grounded in Live Store Data)</h3>
             </div>
             <Switch
               size="sm"
@@ -313,7 +338,7 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
               >
                 {m.role === 'assistant' && m.badge && (
                   <div className="row-flex mb-1.5 gap-1.5">
-                    <span className={`badge ${m.badge.includes('Gemma 4') ? 'badge-green' : 'badge-blue'}`}>
+                    <span className={`badge ${m.badge.includes('Gemma') ? 'badge-green' : 'badge-blue'}`}>
                       {m.badge}
                     </span>
                     {m.latency !== undefined && <span className="badge mono">{m.latency} ms</span>}
@@ -359,12 +384,12 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
           </form>
         </div>
 
-        {/* Right: Model Registry & Gemma 4 E2B Runtime Control */}
+        {/* Right: Cloud Gemma & Local Model Runtime Control */}
         <div className="flex flex-col gap-3.5">
           <div className="surface surface-pad">
             <div className="row-flex mb-3">
               <Cpu size={18} color="var(--green)" />
-              <h3>Gemma 4 E2B Model Selector</h3>
+              <h3>Gemma Model Selector (Cloud &amp; Local)</h3>
             </div>
 
             {status && (
@@ -376,7 +401,7 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
                   onValueChange={(val) => val && updateConfig({ preferred_model: val })}
                   options={status.models.map((m: any) => ({
                     value: m.id,
-                    label: `${m.id}${m.recommended ? ' (Recommended)' : ''}`,
+                    label: `${m.display_name || m.id}${m.recommended ? ' ★' : ''}`,
                   }))}
                 />
 
@@ -386,10 +411,11 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
                   value={status.preferred_runtime}
                   onValueChange={(val) => val && updateConfig({ preferred_runtime: val })}
                   options={[
-                    { value: 'auto', label: 'Auto (LiteRT-LM → Server → Rule Engine)' },
+                    { value: 'auto', label: 'Auto (Cloud Gemma → Local → Rule Engine)' },
+                    { value: 'cloud_gemma_api', label: 'Cloud Gemma API (Hosted · Zero Download)' },
+                    { value: 'browser_webgpu', label: 'Browser WebGPU (@litert-lm/core)' },
                     { value: 'litert_lm_python', label: 'LiteRT-LM Python API (Desktop CPU/GPU)' },
                     { value: 'litert_lm_server', label: 'LiteRT-LM OpenAI Server (:9379)' },
-                    { value: 'browser_webgpu', label: 'Browser WebGPU (@litert-lm/core)' },
                     { value: 'hf_transformers', label: 'HuggingFace Transformers (google/gemma-4-E2B*)' },
                     { value: 'local_deterministic', label: 'Offline Rule Engine (Instant 0-RAM)' },
                   ]}
@@ -397,77 +423,115 @@ export const AiMunimPage: React.FC<AiMunimPageProps> = ({ uiLang, onNotify, onSt
 
                 <div className="surface-subtle p-3 text-xs">
                   <div>
-                    <strong>litert-lm Python v{status.capabilities.litert_lm_version || '—'}:</strong>{' '}
-                    {status.capabilities.litert_lm_python_available ? 'Installed' : 'Missing'}
+                    <strong>Cloud Gemma API (Zero Download):</strong>{' '}
+                    {status.cloud_gemma_configured
+                      ? `Connected (${status.cloud_gemma_model})`
+                      : 'Not configured (using Instant Rule Engine)'}
                   </div>
                   <div className="mt-1">
                     <strong>Browser WebGPU:</strong> {isWebGpuSupported() ? 'Supported' : 'Not available in this browser'}
                     {webLoaded && ` · Loaded (${getLoadedWebModelSource()})`}
                   </div>
-                  <div className="mt-1">
-                    <strong>`litert-lm serve` (:9379):</strong> {status.litert_server_reachable ? 'Online' : 'Stopped'}
-                  </div>
+                  {!status.running_on_cloud_run && (
+                    <div className="mt-1">
+                      <strong>litert-lm Python v{status.capabilities.litert_lm_version || '—'}:</strong>{' '}
+                      {status.capabilities.litert_lm_python_available ? 'Installed' : 'Missing'} · Server:{' '}
+                      {status.litert_server_reachable ? 'Online' : 'Stopped'}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
           </div>
 
-          {/* 1-Click Resumable HuggingFace Model Downloader */}
+          {/* Cloud vs Local Desktop Weights Card */}
           <div className="surface surface-pad">
             <div className="row-flex mb-2">
-              <HardDrive size={18} color="var(--brand-red)" />
-              <h3>Local Weights · `litert-community/gemma-4-E2B-it-litert-lm`</h3>
+              {status?.running_on_cloud_run ? (
+                <Cloud size={18} color="var(--accent)" />
+              ) : (
+                <HardDrive size={18} color="var(--brand-red)" />
+              )}
+              <h3>
+                {status?.running_on_cloud_run
+                  ? 'Web Portal AI · Zero Laptop Download'
+                  : 'Local Weights · litert-community/gemma-4-E2B-it-litert-lm'}
+              </h3>
             </div>
-            <p className="mb-3 text-xs text-slate-500">
-              Ungated Apache-2.0 weights. Download once to <code>server/data/models/</code> for 100% offline inference.
-            </p>
 
-            {status?.download?.active ? (
-              <div>
-                <div className="row-flex mb-1 justify-between text-xs">
-                  <span>Downloading {status.download.filename}…</span>
-                  <span className="mono">
-                    {status.download.percent}% ({formatBytes(status.download.downloaded_bytes)} / {formatBytes(status.download.total_bytes)}) · {status.download.speed_mbps} Mbps
-                  </span>
-                </div>
-                <div className="progress-track">
-                  <div className="progress-fill" style={{ width: `${status.download.percent}%` }} />
-                </div>
-                <div className="mt-2.5">
-                  <GlassButton
-                    size="sm"
-                    material="tinted"
-                    className="bg-[#D92D20] text-white"
-                    icon={<Square />}
-                    iconPosition="start"
-                    onClick={cancelDownload}
-                  >
-                    Cancel Download (Resumable)
-                  </GlassButton>
-                </div>
+            {status?.running_on_cloud_run ? (
+              <div className="text-xs text-slate-600" style={{ lineHeight: 1.55 }}>
+                {status.cloud_gemma_configured ? (
+                  <div className="banner banner-green" style={{ marginBottom: 10 }}>
+                    <strong>Cloud Gemma is live!</strong> Portal users chat directly with{' '}
+                    <code>{status.cloud_gemma_model}</code> in Google Cloud — zero downloads required.
+                  </div>
+                ) : (
+                  <div className="banner banner-blue" style={{ marginBottom: 10 }}>
+                    <strong>Web Portal Ready:</strong> Instant Rule Engine answers all live SQLite queries
+                    today. Add a free Google AI Studio <code>GEMINI_API_KEY</code> to Cloud Run to activate
+                    hosted <code>gemma-4-26b-a4b-it</code> / <code>gemma-3-4b-it</code> with zero laptop downloads.
+                  </div>
+                )}
+                <p style={{ margin: '0 0 8px' }}>
+                  Self-hosting on a shop laptop via <code>./start.sh</code>? Local hosts automatically unlock
+                  1-click <code>gemma-4-E2B-it.litertlm</code> offline weights.
+                </p>
               </div>
             ) : (
-              <div className="row-flex gap-2">
-                <GlassButton
-                  size="sm"
-                  material="tinted"
-                  className="bg-[#175CD3] text-white"
-                  icon={<Download />}
-                  iconPosition="start"
-                  onClick={() => startDownload('desktop')}
-                >
-                  Desktop .litertlm (2.47 GB)
-                </GlassButton>
-                <GlassButton
-                  size="sm"
-                  material="clear"
-                  icon={<Download />}
-                  iconPosition="start"
-                  onClick={() => startDownload('web')}
-                >
-                  WebGPU .litertlm (2.23 GB)
-                </GlassButton>
-              </div>
+              <>
+                <p className="mb-3 text-xs text-slate-500">
+                  Ungated Apache-2.0 weights. Download once to <code>server/data/models/</code> for 100% offline inference.
+                </p>
+
+                {status?.download?.active ? (
+                  <div>
+                    <div className="row-flex mb-1 justify-between text-xs">
+                      <span>Downloading {status.download.filename}…</span>
+                      <span className="mono">
+                        {status.download.percent}% ({formatBytes(status.download.downloaded_bytes)} / {formatBytes(status.download.total_bytes)}) · {status.download.speed_mbps} Mbps
+                      </span>
+                    </div>
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${status.download.percent}%` }} />
+                    </div>
+                    <div className="mt-2.5">
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="bg-[#D92D20] text-white"
+                        icon={<Square />}
+                        iconPosition="start"
+                        onClick={cancelDownload}
+                      >
+                        Cancel Download (Resumable)
+                      </GlassButton>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="row-flex gap-2">
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="bg-[#175CD3] text-white"
+                      icon={<Download />}
+                      iconPosition="start"
+                      onClick={() => startDownload('desktop')}
+                    >
+                      Desktop .litertlm (2.47 GB)
+                    </GlassButton>
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      icon={<Download />}
+                      iconPosition="start"
+                      onClick={() => startDownload('web')}
+                    >
+                      WebGPU .litertlm (2.23 GB)
+                    </GlassButton>
+                  </div>
+                )}
+              </>
             )}
 
             {status?.local_files?.length > 0 && (

@@ -75,3 +75,55 @@ def test_ai_engine_all_tasks_deterministic_and_honest(isolated_env):
         cls = asyncio.run(ai_engine.classify_sku(conn, "Patanjali Mustard Oil 1L", is_loose=False, prefer_llm=False))
         assert cls["suggestion"]["staple_group_id"] == "STAPLE_OIL_MUSTARD"
         assert cls["suggestion"]["gst_rate_bp"] == 500
+
+
+def test_cloud_gemma_api_engine_auto_selection_and_fallback(isolated_env, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-cloud-gemma-key")
+    monkeypatch.setenv("K_SERVICE", "kiranapulse")
+
+    class _FakeResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": "Namaste! Aaj ka total udhaar ₹12,500 hai."}
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    called_urls: list[str] = []
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        called_urls.append(url)
+        assert headers["x-goog-api-key"] == "test-cloud-gemma-key"
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    with db.db_session(isolated_env) as conn:
+        status = ai_engine.get_ai_status(conn)
+        assert status["cloud_gemma_configured"] is True
+        assert status["running_on_cloud_run"] is True
+        assert status["effective_backend"] == "cloud_gemma_api"
+        model_ids = [m["id"] for m in status["models"]]
+        assert "gemma-4-26b-a4b-it" in model_ids
+        assert "gemma-3-4b-it" in model_ids
+
+        chat = asyncio.run(ai_engine.munim_chat(conn, "Aaj ka udhaar batao", prefer_llm=True))
+        assert chat["is_llm"] is True
+        assert chat["engine_used"] == "cloud_gemma_api"
+        assert chat["model_id"] == "gemma-4-26b-a4b-it"
+        assert "₹12,500" in chat["reply"]
+        assert len(called_urls) == 1
+        assert "gemma-4-26b-a4b-it:generateContent" in called_urls[0]

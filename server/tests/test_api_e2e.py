@@ -68,7 +68,9 @@ def test_end_to_end_api_and_role_enforcement(client):
 
     # AI endpoints
     ai_st = client.get("/api/v1/ai/status")
-    assert ai_st.status_code == 200 and len(ai_st.json()["models"]) == 3
+    model_ids = {m["id"] for m in ai_st.json()["models"]}
+    assert ai_st.status_code == 200 and len(model_ids) == 6
+    assert "gemma-4-26b-a4b-it" in model_ids and "litert-community/gemma-4-E2B-it-litert-lm" in model_ids
     parsed = client.post("/api/v1/ai/parse-order", json={"text": "2 kg chini aur 1L sarson tel", "prefer_llm": False})
     assert parsed.status_code == 200 and len(parsed.json()["items"]) == 2
 

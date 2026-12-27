@@ -5,7 +5,7 @@ import {
   GlassCard,
 } from '@/components/liquid-glass';
 import { NumberTicker } from '@/components/magicui/number-ticker';
-import { apiFetch, apiUrl } from '@/lib/api';
+import { apiFetch, downloadApiFile } from '@/lib/api';
 import { getAvatarTone, getInitials } from '@/lib/avatar';
 import { formatINR } from '@/lib/format';
 
@@ -60,28 +60,34 @@ export const ReportsGstPage: React.FC<ReportsGstPageProps> = ({ onNotify }) => {
             Refresh
           </GlassButton>
           <GlassButton
-            asChild
             size="md"
             material="tinted"
             className="bg-[#175CD3] text-white"
             icon={<Download />}
             iconPosition="start"
+            onClick={() =>
+              void downloadApiFile(
+                `/api/v1/reports/gstr1.json?period=${encodeURIComponent(period)}`,
+                `gstr1-${period}.json`,
+              ).catch((e: any) => onNotify(e.message, 'error'))
+            }
           >
-            <a href={apiUrl(`/api/v1/reports/gstr1.json?period=${encodeURIComponent(period)}`)} download>
-              GSTR-1 JSON
-            </a>
+            GSTR-1 JSON
           </GlassButton>
           <GlassButton
-            asChild
             size="md"
             material="tinted"
             className="bg-[#12B76A] text-white"
             icon={<FileCode2 />}
             iconPosition="start"
+            onClick={() =>
+              void downloadApiFile(
+                `/api/v1/reports/tally.xml?period=${encodeURIComponent(period)}`,
+                `tally-${period}.xml`,
+              ).catch((e: any) => onNotify(e.message, 'error'))
+            }
           >
-            <a href={apiUrl(`/api/v1/reports/tally.xml?period=${encodeURIComponent(period)}`)} download>
-              Tally XML
-            </a>
+            Tally XML
           </GlassButton>
         </div>
       </div>

@@ -12,7 +12,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { BorderBeam } from '@/components/magicui/border-beam';
 import { MotionModal } from '@/components/motion/MotionPrimitives';
-import { apiUrl } from '@/lib/api';
+import { downloadApiFile } from '@/lib/api';
 import { formatBaseQty, formatINR } from '@/lib/format';
 import { drawThermalReceiptCanvas } from '@/lib/thermalPreview';
 
@@ -142,15 +142,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   PNG
                 </GlassButton>
                 <GlassButton
-                  asChild
                   size="sm"
                   material="clear"
                   icon={<Download />}
                   iconPosition="start"
+                  onClick={() =>
+                    void downloadApiFile(
+                      `/api/v1/bills/${bill.id}/escpos.bin?width_mm=${format}`,
+                      `${bill.bill_no || `bill-${bill.id}`}-${format}mm.bin`,
+                    ).catch((e: any) => onNotify?.(e.message, 'error'))
+                  }
                 >
-                  <a href={apiUrl(`/api/v1/bills/${bill.id}/escpos.bin?width_mm=${format}`)} download>
-                    ESC/POS
-                  </a>
+                  ESC/POS
                 </GlassButton>
               </>
             )}

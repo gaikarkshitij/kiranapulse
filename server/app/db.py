@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from .config import DB_PATH, ensure_directories
+from .config import DB_PATH, STORES_DIR, ensure_directories
+
+_STORE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{3,47}$")
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS store (
@@ -452,6 +456,23 @@ def init_db(db_path: Path | None = None) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def validate_store_id(store_id: str) -> str:
+    cleaned = (store_id or "").strip().lower()
+    if not _STORE_ID_RE.match(cleaned):
+        raise ValueError("Invalid store ID format. Use 4-48 lowercase letters, digits, or hyphens.")
+    return cleaned
+
+
+def get_tenant_db_path(owner_uid: str, store_id: str) -> Path:
+    ensure_directories()
+    clean_store_id = validate_store_id(store_id)
+    uid_clean = (owner_uid or "").strip()
+    if not uid_clean:
+        raise ValueError("Missing authenticated owner UID.")
+    owner_ns = hashlib.sha256(uid_clean.encode("utf-8")).hexdigest()[:16]
+    return STORES_DIR / f"{owner_ns}_{clean_store_id}.db"
 
 
 @contextmanager

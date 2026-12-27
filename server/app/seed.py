@@ -43,51 +43,7 @@ def reset_and_seed(conn: sqlite3.Connection) -> None:
     _run_seed(conn)
 
 
-def _run_seed(conn: sqlite3.Connection) -> None:
-    store_salt = "kp-jaipur-sharma-2026-salt"
-    recovery_key = "KP-7429-SHARMA-8814"
-    rec_hash = backup.hash_recovery_key(recovery_key, store_salt)
-
-    conn.execute(
-        """
-        INSERT INTO store (
-            id, name, owner_name, address, phone, state_code, gstin, tax_mode, upi_vpa, lang,
-            grievance_contact, delivery_enabled, lookahead_days, holdout_pct,
-            quiet_start_hour, quiet_end_hour, quiet_override_for_demo,
-            max_nudges_per_month, min_days_between_nudges, store_salt,
-            onboarding_completed, recovery_key_hash, recovery_key_verified, encryption_passphrase_hint
-        ) VALUES (
-            1, 'Sharma Kirana & General Store', 'Ramesh Sharma',
-            'Shop 14, Sector 4 Market, Malviya Nagar, Jaipur 302017', '9829011223',
-            '08', '08AABCS1429B1Z5', 'regular', 'sharmakirana@okaxis', 'hinglish',
-            'Ramesh Sharma (+91-9829011223)', 1, 7, 15,
-            21, 9, 1,
-            2, 14, ?,
-            1, ?, 1, 'Store birth year + shop PIN'
-        )
-        """,
-        (store_salt, rec_hash),
-    )
-
-    now = _iso(0)
-    conn.execute(
-        "INSERT INTO users (id, name, role, pin_hash, active, created_at) VALUES (1, 'Ramesh Sharma', 'owner', ?, 1, ?)",
-        (billing.hash_pin("1234", "usr1"), now),
-    )
-    conn.execute(
-        "INSERT INTO users (id, name, role, pin_hash, active, created_at) VALUES (2, 'Aman Verma', 'helper', ?, 1, ?)",
-        (billing.hash_pin("0000", "usr2"), now),
-    )
-
-    sig = hashlib.sha256(f"KP-2026-JPR-0041:{store_salt}".encode()).hexdigest()
-    conn.execute(
-        """
-        INSERT INTO licence (id, key_id, edition, fingerprint, issued_to, transfers_used, transfers_max, updates_until, statutory_updates, signature_hex)
-        VALUES (1, 'KP-2026-JPR-0041', 'Standard Perpetual', 'DEV-LOCAL-WIN11-001', 'Sharma Kirana & General Store', 0, 2, '2028-12-07', 'Lifetime Free', ?)
-        """,
-        (sig,),
-    )
-
+def _seed_staple_groups_and_taxes(conn: sqlite3.Connection) -> None:
     # 22 Canonical Staple Groups
     staple_groups = [
         ("STAPLE_ATTA", "Wheat Atta", "आटा", "g", 25, 10000),
@@ -151,6 +107,11 @@ def _run_seed(conn: sqlite3.Connection) -> None:
         tax_rates,
     )
 
+
+def _seed_sample_products(
+    conn: sqlite3.Connection,
+    created_at_iso: str,
+) -> tuple[dict[str, int], dict[str, int], dict[int, tuple[int, int]]]:
     # 46 Authentic Indian Grocery SKUs (loose + packaged mapped to canonical staple groups)
     # tuple: (name, hindi_name, aliases, barcode, sg_id, base_qty_bu, sell_unit, purchase_unit, pf_bu, is_loose, hsn, reorder_bu, mrp_p, sell_p, cost_p, open_bu)
     products_spec = [
@@ -206,7 +167,7 @@ def _run_seed(conn: sqlite3.Connection) -> None:
     batch_ids: dict[str, int] = {}
     prod_prices: dict[int, tuple[int, int]] = {}  # pid -> (base_qty_bu, sell_price_paise)
 
-    for idx, spec in enumerate(products_spec, start=1):
+    for spec in products_spec:
         name, hi, aliases, barcode, sg_id, bq, su, pu, pf, loose, hsn, reord, mrp, sp, cp, open_bu = spec
         cur = conn.execute(
             """
@@ -215,7 +176,7 @@ def _run_seed(conn: sqlite3.Connection) -> None:
                 sell_unit, purchase_unit, purchase_factor_bu, is_loose, hsn, reorder_level_bu, active, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
             """,
-            (name, hi, aliases, barcode, sg_id, bq, su, pu, pf, loose, hsn, reord, _iso(150)),
+            (name, hi, aliases, barcode, sg_id, bq, su, pu, pf, loose, hsn, reord, created_at_iso),
         )
         pid = cur.lastrowid
         prod_ids[name] = pid
@@ -228,7 +189,7 @@ def _run_seed(conn: sqlite3.Connection) -> None:
         prod_prices[pid] = (bq, sp)
         conn.execute(
             "INSERT INTO stock_movements (product_id, batch_id, qty_bu, reason, note, at, by_user_id) VALUES (?, ?, ?, 'opening', 'Opening inventory', ?, 1)",
-            (pid, bid, open_bu, _iso(150)),
+            (pid, bid, open_bu, created_at_iso),
         )
 
         # Add a second MRP batch for Surf Excel 1kg and Tata Tea Gold 500g to demonstrate multi-MRP quick-pick
@@ -237,6 +198,139 @@ def _run_seed(conn: sqlite3.Connection) -> None:
                 "INSERT INTO batches (product_id, mrp_paise, sell_price_paise, cost_price_paise, active) VALUES (?, ?, ?, ?, 1)",
                 (pid, mrp + 1000, sp + 700, cp + 500),
             )
+    return prod_ids, batch_ids, prod_prices
+
+
+def seed_custom_store(
+    conn: sqlite3.Connection,
+    *,
+    store_id: str,
+    owner_uid: str,
+    name: str,
+    owner_name: str,
+    phone: str,
+    address: str,
+    state_code: str = "08",
+    gstin: str = "",
+    tax_mode: str = "regular",
+    upi_vpa: str = "",
+    lang: str = "hinglish",
+    delivery_enabled: bool = True,
+    seed_sample_catalog: bool = True,
+    owner_pin: str = "1234",
+    helper_pin: str = "0000",
+) -> None:
+    """Initialize a brand-new isolated Kirana store workspace for a Google-authenticated owner."""
+    now = _iso(0)
+    store_salt = hashlib.sha256(f"kp:{owner_uid}:{store_id}".encode("utf-8")).hexdigest()[:24]
+    rec_key = backup.generate_recovery_key()
+    rec_hash = backup.hash_recovery_key(rec_key, store_salt)
+    grievance_contact = f"{owner_name} ({phone})"
+
+    conn.execute(
+        """
+        INSERT INTO store (
+            id, name, owner_name, address, phone, state_code, gstin, tax_mode, upi_vpa, lang,
+            grievance_contact, delivery_enabled, lookahead_days, holdout_pct,
+            quiet_start_hour, quiet_end_hour, quiet_override_for_demo,
+            max_nudges_per_month, min_days_between_nudges, store_salt,
+            onboarding_completed, recovery_key_hash, recovery_key_verified, encryption_passphrase_hint
+        ) VALUES (
+            1, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, 7, 15,
+            21, 9, 0,
+            2, 14, ?,
+            1, ?, 0, ''
+        )
+        """,
+        (
+            name,
+            owner_name,
+            address,
+            phone,
+            state_code,
+            gstin,
+            tax_mode,
+            upi_vpa,
+            lang,
+            grievance_contact,
+            1 if delivery_enabled else 0,
+            store_salt,
+            rec_hash,
+        ),
+    )
+
+    conn.execute(
+        "INSERT INTO users (id, name, role, pin_hash, active, created_at) VALUES (1, ?, 'owner', ?, 1, ?)",
+        (owner_name, billing.hash_pin(owner_pin, f"{store_id}-u1"), now),
+    )
+    conn.execute(
+        "INSERT INTO users (id, name, role, pin_hash, active, created_at) VALUES (2, 'Counter Helper', 'helper', ?, 1, ?)",
+        (billing.hash_pin(helper_pin, f"{store_id}-u2"), now),
+    )
+
+    key_id = f"KP-OSS-{store_id[:10].upper()}"
+    sig = hashlib.sha256(f"{key_id}:{store_salt}".encode("utf-8")).hexdigest()
+    conn.execute(
+        """
+        INSERT INTO licence (id, key_id, edition, fingerprint, issued_to, transfers_used, transfers_max, updates_until, statutory_updates, signature_hex)
+        VALUES (1, ?, 'Open Source MIT', ?, ?, 0, 99, 'Perpetual', 'Lifetime Free', ?)
+        """,
+        (key_id, f"CLOUD-{store_salt[:12].upper()}", name, sig),
+    )
+
+    _seed_staple_groups_and_taxes(conn)
+    if seed_sample_catalog:
+        _seed_sample_products(conn, now)
+
+
+def _run_seed(conn: sqlite3.Connection) -> None:
+    store_salt = "kp-jaipur-sharma-2026-salt"
+    recovery_key = "KP-7429-SHARMA-8814"
+    rec_hash = backup.hash_recovery_key(recovery_key, store_salt)
+
+    conn.execute(
+        """
+        INSERT INTO store (
+            id, name, owner_name, address, phone, state_code, gstin, tax_mode, upi_vpa, lang,
+            grievance_contact, delivery_enabled, lookahead_days, holdout_pct,
+            quiet_start_hour, quiet_end_hour, quiet_override_for_demo,
+            max_nudges_per_month, min_days_between_nudges, store_salt,
+            onboarding_completed, recovery_key_hash, recovery_key_verified, encryption_passphrase_hint
+        ) VALUES (
+            1, 'Sharma Kirana & General Store', 'Ramesh Sharma',
+            'Shop 14, Sector 4 Market, Malviya Nagar, Jaipur 302017', '9829011223',
+            '08', '08AABCS1429B1Z5', 'regular', 'sharmakirana@okaxis', 'hinglish',
+            'Ramesh Sharma (+91-9829011223)', 1, 7, 15,
+            21, 9, 1,
+            2, 14, ?,
+            1, ?, 1, 'Store birth year + shop PIN'
+        )
+        """,
+        (store_salt, rec_hash),
+    )
+
+    now = _iso(0)
+    conn.execute(
+        "INSERT INTO users (id, name, role, pin_hash, active, created_at) VALUES (1, 'Ramesh Sharma', 'owner', ?, 1, ?)",
+        (billing.hash_pin("1234", "usr1"), now),
+    )
+    conn.execute(
+        "INSERT INTO users (id, name, role, pin_hash, active, created_at) VALUES (2, 'Aman Verma', 'helper', ?, 1, ?)",
+        (billing.hash_pin("0000", "usr2"), now),
+    )
+
+    sig = hashlib.sha256(f"KP-2026-JPR-0041:{store_salt}".encode()).hexdigest()
+    conn.execute(
+        """
+        INSERT INTO licence (id, key_id, edition, fingerprint, issued_to, transfers_used, transfers_max, updates_until, statutory_updates, signature_hex)
+        VALUES (1, 'KP-2026-JPR-0041', 'Standard Perpetual', 'DEV-LOCAL-WIN11-001', 'Sharma Kirana & General Store', 0, 2, '2028-12-07', 'Lifetime Free', ?)
+        """,
+        (sig,),
+    )
+
+    _seed_staple_groups_and_taxes(conn)
+    prod_ids, batch_ids, prod_prices = _seed_sample_products(conn, _iso(150))
 
     # Suppliers & Purchases
     suppliers = [
