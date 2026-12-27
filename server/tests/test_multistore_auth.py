@@ -63,7 +63,7 @@ def test_multistore_tenant_isolation_and_auth(client, monkeypatch):
             "store_id": "gupta-mart-1001",
             "name": "Gupta Super Kirana",
             "owner_name": "Alice Gupta",
-            "phone": "9811223344",
+            "phone": "0000010001",
             "address": "Plot 9, Civil Lines, Jaipur",
             "state_code": "08",
             "gstin": "08AAACG1234F1Z5",
@@ -100,7 +100,7 @@ def test_multistore_tenant_isolation_and_auth(client, monkeypatch):
         headers=alice_headers,
         json={
             "name": "Mehta Parivar",
-            "primary_phone": "9820011223",
+            "primary_phone": "0000010002",
             "lang": "hinglish",
         },
     )
@@ -122,7 +122,7 @@ def test_multistore_tenant_isolation_and_auth(client, monkeypatch):
             "store_id": "gupta-mart-1001",
             "name": "Verma Kirana Corner",
             "owner_name": "Bob Verma",
-            "phone": "9876543210",
+            "phone": "0000010003",
             "address": "Lane 2, Pune",
             "state_code": "27",
             "gstin": "",

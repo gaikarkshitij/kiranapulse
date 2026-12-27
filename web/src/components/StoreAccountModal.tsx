@@ -710,7 +710,7 @@ export const StoreAccountModal: React.FC<StoreAccountModalProps> = ({
                 required
                 minLength={10}
                 maxLength={15}
-                placeholder="9829011223"
+                placeholder="10-digit shop mobile number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />

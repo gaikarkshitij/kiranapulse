@@ -151,7 +151,7 @@ def test_voxpayment_partner_suite_and_s2s_callback(client, isolated_env):
 
     paylink = client.post(
         "/api/v1/voxpayment/init",
-        json={"solution_type": "PAYLINK", "amount_paise": 15000, "mobile_number": "9829011223"},
+        json={"solution_type": "PAYLINK", "amount_paise": 15000, "mobile_number": "0000000100"},
     )
     assert paylink.status_code == 200 and paylink.json()["pay_link"].startswith("https://voxpay.in/")
 

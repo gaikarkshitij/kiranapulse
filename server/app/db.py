@@ -610,6 +610,35 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR IGNORE INTO tally_config (id) VALUES (1)")
     conn.execute("INSERT OR IGNORE INTO voxpayment_config (id) VALUES (1)")
 
+    # Privacy scrub: replace any legacy live-range demo phones on existing demo DBs with non-live 00000XXXXX numbers
+    is_demo_store = conn.execute(
+        "SELECT 1 FROM store WHERE id = 1 AND name = 'Sharma Kirana & General Store'"
+    ).fetchone()
+    if is_demo_store:
+        conn.execute(
+            "UPDATE store SET phone = '0000000100', grievance_contact = 'Ramesh Sharma (Demo: 00000-00100)' "
+            "WHERE id = 1 AND phone NOT LIKE '00000%'"
+        )
+        demo_supplier_phones = [
+            ("0000000201", "08AAACM2211D1Z2"),
+            ("0000000202", "08AABCR8844K1Z9"),
+            ("0000000203", "08AAACJ3321L1Z4"),
+            ("0000000204", "08AABCB4455M1Z1"),
+            ("0000000205", "08AAACS9912P1Z8"),
+        ]
+        for new_p, gstin in demo_supplier_phones:
+            conn.execute(
+                "UPDATE suppliers SET phone = ? WHERE gstin = ? AND phone NOT LIKE '00000%'",
+                (new_p, gstin),
+            )
+        legacy_hh_phones = conn.execute(
+            "SELECT phone FROM household_phones WHERE phone LIKE '98291000__' OR phone LIKE '98291009__'"
+        ).fetchall()
+        for row in legacy_hh_phones:
+            old_p = str(row["phone"])
+            new_p = "000000" + old_p[-4:]
+            conn.execute("UPDATE OR IGNORE household_phones SET phone = ? WHERE phone = ?", (new_p, old_p))
+
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
     ensure_directories()

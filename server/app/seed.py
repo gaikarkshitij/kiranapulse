@@ -280,9 +280,9 @@ def _run_seed(conn: sqlite3.Connection) -> None:
             onboarding_completed, recovery_key_hash, recovery_key_verified, encryption_passphrase_hint
         ) VALUES (
             1, 'Sharma Kirana & General Store', 'Ramesh Sharma',
-            'Shop 14, Sector 4 Market, Malviya Nagar, Jaipur 302017', '9829011223',
+            'Shop 14, Sector 4 Market, Malviya Nagar, Jaipur 302017', '0000000100',
             '08', '08AABCS1429B1Z5', 'regular', 'sharmakirana@okaxis', 'hinglish',
-            'Ramesh Sharma (+91-9829011223)', 1, 7, 15,
+            'Ramesh Sharma (Demo: 00000-00100)', 1, 7, 15,
             21, 9, 1,
             2, 14, ?,
             1, ?, 1, 'Store birth year + shop PIN'
@@ -313,13 +313,13 @@ def _run_seed(conn: sqlite3.Connection) -> None:
     _seed_staple_groups_and_taxes(conn)
     prod_ids, batch_ids, prod_prices = _seed_sample_products(conn, _iso(150))
 
-    # Suppliers & Purchases
+    # Suppliers & Purchases (strictly non-live 00000XXXXX demo numbers — Indian mobiles only start with 6-9)
     suppliers = [
-        ("Mahaveer Wholesale Mandi", "08AAACM2211D1Z2", "9414012345", "Kukerkheda Anaj Mandi, Jaipur"),
-        ("Rajputana FMCG Distributors", "08AABCR8844K1Z9", "9829054321", "Vishwakarma Industrial Area, Jaipur"),
-        ("Jaipur Dairy & Cold Chain", "08AAACJ3321L1Z4", "9799011122", "JLN Marg, Jaipur"),
-        ("Bansal Soap & Home Care Agency", "08AABCB4455M1Z1", "9314567890", "Sanganer Road, Jaipur"),
-        ("Shree Ganesh Oil Mill", "08AAACS9912P1Z8", "9828122334", "Bassi Road, Jaipur"),
+        ("Mahaveer Wholesale Mandi", "08AAACM2211D1Z2", "0000000201", "Kukerkheda Anaj Mandi, Jaipur"),
+        ("Rajputana FMCG Distributors", "08AABCR8844K1Z9", "0000000202", "Vishwakarma Industrial Area, Jaipur"),
+        ("Jaipur Dairy & Cold Chain", "08AAACJ3321L1Z4", "0000000203", "JLN Marg, Jaipur"),
+        ("Bansal Soap & Home Care Agency", "08AABCB4455M1Z1", "0000000204", "Sanganer Road, Jaipur"),
+        ("Shree Ganesh Oil Mill", "08AAACS9912P1Z8", "0000000205", "Bassi Road, Jaipur"),
     ]
     for s in suppliers:
         conn.execute("INSERT INTO suppliers (name, gstin, phone, address) VALUES (?, ?, ?, ?)", s)
@@ -333,48 +333,48 @@ def _run_seed(conn: sqlite3.Connection) -> None:
         (p_cur.lastrowid, prod_ids["Loose Sugar (Khula Cheeni)"], batch_ids["Loose Sugar (Khula Cheeni)"]),
     )
 
-    # 30 Regular Households across segments
+    # 30 Regular Households across segments (strictly non-live 00000XXXXX demo numbers)
     # tuple: (name, primary_phone, alt_phones, fam_size, lang, addr, cred_lim_p, tags, deliv_ok, gstin, status, manual_ration_day)
     households_spec = [
         # 8 Monthly Ration buyers (buy 2nd-6th of month)
-        ("Priya Sharma", "9829100001", ["9829100901"], 4, "hindi", "B-42 Malviya Nagar", 800000, ["monthly-ration", "regular"], 1, None, "active", None),
-        ("Sunita Agarwal", "9829100002", ["9829100902"], 5, "hindi", "C-18 Sector 4", 1000000, ["monthly-ration", "udhaar"], 1, None, "active", None),
-        ("Rajeshwar Verma", "9829100003", [], 4, "hinglish", "D-77 Gaurav Nagar", 600000, ["monthly-ration"], 1, None, "active", None),
-        ("Kavita Joshi", "9829100004", ["9829100904"], 3, "hindi", "A-12 Model Town", 500000, ["monthly-ration"], 1, None, "active", None),
-        ("Mahesh Pareek", "9829100005", [], 6, "hindi", "E-9 Pradhan Marg", 1200000, ["monthly-ration", "joint-family"], 1, None, "active", None),
-        ("Anjali Kulkarni", "9829100006", [], 3, "marathi", "F-202 Pearl Residency", 500000, ["monthly-ration"], 1, None, "active", None),
-        ("Suresh Rathore", "9829100007", [], 4, "hindi", "G-14 Satkar Colony", 700000, ["monthly-ration", "udhaar"], 0, None, "active", None),
-        ("Meenakshi Reddy", "9829100008", [], 4, "telugu", "H-304 Sunshine Apts", 500000, ["monthly-ration"], 1, None, "active", None),
+        ("Priya Sharma", "0000000001", ["0000000901"], 4, "hindi", "B-42 Malviya Nagar", 800000, ["monthly-ration", "regular"], 1, None, "active", None),
+        ("Sunita Agarwal", "0000000002", ["0000000902"], 5, "hindi", "C-18 Sector 4", 1000000, ["monthly-ration", "udhaar"], 1, None, "active", None),
+        ("Rajeshwar Verma", "0000000003", [], 4, "hinglish", "D-77 Gaurav Nagar", 600000, ["monthly-ration"], 1, None, "active", None),
+        ("Kavita Joshi", "0000000004", ["0000000904"], 3, "hindi", "A-12 Model Town", 500000, ["monthly-ration"], 1, None, "active", None),
+        ("Mahesh Pareek", "0000000005", [], 6, "hindi", "E-9 Pradhan Marg", 1200000, ["monthly-ration", "joint-family"], 1, None, "active", None),
+        ("Anjali Kulkarni", "0000000006", [], 3, "marathi", "F-202 Pearl Residency", 500000, ["monthly-ration"], 1, None, "active", None),
+        ("Suresh Rathore", "0000000007", [], 4, "hindi", "G-14 Satkar Colony", 700000, ["monthly-ration", "udhaar"], 0, None, "active", None),
+        ("Meenakshi Reddy", "0000000008", [], 4, "telugu", "H-304 Sunshine Apts", 500000, ["monthly-ration"], 1, None, "active", None),
 
         # 14 Regular cycle buyers timed so ~10 are DUE in the next 0..7 days!
-        ("Neha Kapoor", "9829100009", ["9829100909"], 4, "hinglish", "A-101 Silver Oak", 500000, ["regular", "top-20"], 1, None, "active", None),
-        ("Vikram Singh", "9829100010", [], 4, "hindi", "B-19 Sector 3", 600000, ["regular", "udhaar"], 1, None, "active", None),
-        ("Pooja Saxena", "9829100011", [], 3, "english", "C-401 Emerald Enclave", 400000, ["regular"], 1, None, "active", None),
-        ("Deepak Goyal", "9829100012", ["9829100912"], 5, "hindi", "D-8 Sector 5", 900000, ["regular", "udhaar"], 1, None, "active", None),
-        ("Rekha Meena", "9829100013", [], 4, "hindi", "E-55 Kaveri Path", 500000, ["regular"], 1, None, "active", None),
-        ("Amitabh Tiwari", "9829100014", [], 3, "hinglish", "F-11 Shanti Nagar", 500000, ["regular"], 0, None, "active", None),
-        ("Seema Bhatia", "9829100015", [], 4, "hindi", "G-89 Sector 4", 500000, ["regular"], 1, None, "active", None),
-        ("Harish Khandelwal", "9829100016", [], 5, "hindi", "H-22 Sector 6", 700000, ["regular", "udhaar"], 1, None, "active", None),
-        ("Nandini Mishra", "9829100017", [], 3, "hindi", "J-302 Lotus Towers", 400000, ["regular"], 1, None, "active", None),
-        ("Gaurav Chaudhary", "9829100018", [], 4, "hinglish", "K-14 Sector 2", 500000, ["regular"], 1, None, "active", None),
-        ("Ritu Malhotra", "9829100019", [], 2, "english", "L-105 Palm Court", 400000, ["regular"], 1, None, "active", None),
-        ("Prakash Jain", "9829100020", [], 5, "hindi", "M-9 Mahaveer Nagar", 800000, ["regular", "udhaar"], 1, None, "active", None),
-        ("Shalini Dubey", "9829100021", [], 3, "hindi", "N-41 Sector 7", 500000, ["regular"], 1, None, "active", None),
-        ("Karan Mehra", "9829100022", [], 4, "hinglish", "P-16 Model Town", 500000, ["regular"], 1, None, "active", None),
+        ("Neha Kapoor", "0000000009", ["0000000909"], 4, "hinglish", "A-101 Silver Oak", 500000, ["regular", "top-20"], 1, None, "active", None),
+        ("Vikram Singh", "0000000010", [], 4, "hindi", "B-19 Sector 3", 600000, ["regular", "udhaar"], 1, None, "active", None),
+        ("Pooja Saxena", "0000000011", [], 3, "english", "C-401 Emerald Enclave", 400000, ["regular"], 1, None, "active", None),
+        ("Deepak Goyal", "0000000012", ["0000000912"], 5, "hindi", "D-8 Sector 5", 900000, ["regular", "udhaar"], 1, None, "active", None),
+        ("Rekha Meena", "0000000013", [], 4, "hindi", "E-55 Kaveri Path", 500000, ["regular"], 1, None, "active", None),
+        ("Amitabh Tiwari", "0000000014", [], 3, "hinglish", "F-11 Shanti Nagar", 500000, ["regular"], 0, None, "active", None),
+        ("Seema Bhatia", "0000000015", [], 4, "hindi", "G-89 Sector 4", 500000, ["regular"], 1, None, "active", None),
+        ("Harish Khandelwal", "0000000016", [], 5, "hindi", "H-22 Sector 6", 700000, ["regular", "udhaar"], 1, None, "active", None),
+        ("Nandini Mishra", "0000000017", [], 3, "hindi", "J-302 Lotus Towers", 400000, ["regular"], 1, None, "active", None),
+        ("Gaurav Chaudhary", "0000000018", [], 4, "hinglish", "K-14 Sector 2", 500000, ["regular"], 1, None, "active", None),
+        ("Ritu Malhotra", "0000000019", [], 2, "english", "L-105 Palm Court", 400000, ["regular"], 1, None, "active", None),
+        ("Prakash Jain", "0000000020", [], 5, "hindi", "M-9 Mahaveer Nagar", 800000, ["regular", "udhaar"], 1, None, "active", None),
+        ("Shalini Dubey", "0000000021", [], 3, "hindi", "N-41 Sector 7", 500000, ["regular"], 1, None, "active", None),
+        ("Karan Mehra", "0000000022", [], 4, "hinglish", "P-16 Model Town", 500000, ["regular"], 1, None, "active", None),
 
         # 4 Leaking households (regular history, then silent for >45 days)
-        ("Rohit Bansal", "9829100023", [], 4, "hinglish", "Q-77 Sector 4", 500000, ["leakage-risk"], 1, None, "active", None),
-        ("Vandana Sharma", "9829100024", [], 4, "hindi", "R-12 Gaurav Nagar", 500000, ["leakage-risk"], 1, None, "active", None),
-        ("Tarun Mathur", "9829100025", [], 3, "english", "S-503 Green Park", 500000, ["leakage-risk"], 1, None, "active", None),
-        ("Geeta Rathore", "9829100026", [], 5, "hindi", "T-24 Sector 5", 500000, ["leakage-risk"], 1, None, "active", None),
+        ("Rohit Bansal", "0000000023", [], 4, "hinglish", "Q-77 Sector 4", 500000, ["leakage-risk"], 1, None, "active", None),
+        ("Vandana Sharma", "0000000024", [], 4, "hindi", "R-12 Gaurav Nagar", 500000, ["leakage-risk"], 1, None, "active", None),
+        ("Tarun Mathur", "0000000025", [], 3, "english", "S-503 Green Park", 500000, ["leakage-risk"], 1, None, "active", None),
+        ("Geeta Rathore", "0000000026", [], 5, "hindi", "T-24 Sector 5", 500000, ["leakage-risk"], 1, None, "active", None),
 
         # 2 B2B buyers with GSTINs (for testing DPDP erasure 72-mo B2B retention)
-        ("Gupta Chai Stall", "9829100027", [], 2, "hindi", "Near GT Central Gate", 1000000, ["b2b", "bulk"], 0, "08AAACG9911Q1Z3", "active", None),
-        ("Saini Tiffin Centre", "9829100028", [], 4, "hindi", "Behind Apex Mall", 1200000, ["b2b", "bulk"], 1, "08AABCS7721R1Z9", "active", None),
+        ("Gupta Chai Stall", "0000000027", [], 2, "hindi", "Near GT Central Gate", 1000000, ["b2b", "bulk"], 0, "08AAACG9911Q1Z3", "active", None),
+        ("Saini Tiffin Centre", "0000000028", [], 4, "hindi", "Behind Apex Mall", 1200000, ["b2b", "bulk"], 1, "08AABCS7721R1Z9", "active", None),
 
         # 2 Opted-out households
-        ("Manoj Chauhan", "9829100029", [], 3, "hindi", "U-8 Sector 3", 500000, ["opted-out"], 0, None, "opted_out", None),
-        ("Alka Bhargava", "9829100030", [], 3, "english", "V-102 Residency", 500000, ["opted-out"], 0, None, "opted_out", None),
+        ("Manoj Chauhan", "0000000029", [], 3, "hindi", "U-8 Sector 3", 500000, ["opted-out"], 0, None, "opted_out", None),
+        ("Alka Bhargava", "0000000030", [], 3, "english", "V-102 Residency", 500000, ["opted-out"], 0, None, "opted_out", None),
     ]
 
     hh_ids: list[int] = []

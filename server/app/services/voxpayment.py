@@ -221,7 +221,7 @@ def init_voxpayment_payment(
             "transactionId": txn_id,
             "merchantOrderId": order_id,
             "amount": req.amount_paise,
-            "mobileNumber": clean_mob or "9999999999",
+            "mobileNumber": clean_mob or "0000000000",
             "message": req.note[:80],
             "expiresIn": max(600, expires_in),
             "storeId": store_id,

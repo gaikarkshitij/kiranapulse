@@ -27,9 +27,9 @@ PRODUCTS_TEMPLATE_CSV = (
 UDHAAR_TEMPLATE_CSV = (
     "\ufeff"
     "name,phone,opening_udhaar,credit_limit,address,lang,buyer_gstin,wa_opt_in,notes\n"
-    "Rameshwar Gupta,9829100101,1450,5000,Sector 4 Near Shiv Mandir,hindi,,yes,Old register carry-forward\n"
-    "Kavita Sharma,9829100102,620.50,3000,Gali No 2 House 14,hinglish,,yes,Monthly ration family\n"
-    "Bansal Traders,9829100103,0,25000,Main Market Shop 9,english,08AABCB1234F1Z5,no,B2B wholesale buyer\n"
+    "Rameshwar Gupta,0000000101,1450,5000,Sector 4 Near Shiv Mandir,hindi,,yes,Old register carry-forward\n"
+    "Kavita Sharma,0000000102,620.50,3000,Gali No 2 House 14,hinglish,,yes,Monthly ration family\n"
+    "Bansal Traders,0000000103,0,25000,Main Market Shop 9,english,08AABCB1234F1Z5,no,B2B wholesale buyer\n"
 )
 
 UPI_STATEMENT_TEMPLATE_CSV = (

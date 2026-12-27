@@ -214,8 +214,8 @@ def test_excel_and_csv_bulk_import_products_and_udhaar(client, isolated_env):
     # 2. Import customers + opening udhaar via CSV
     udhaar_csv = (
         "name,phone,opening_udhaar,credit_limit,address,wa_opt_in\n"
-        "Mohan Lal Sharma,9829555001,1250.50,5000,Ward 5 Jaipur,yes\n"
-        "Sita Devi,9829555002,300,2000,Gali 3,no\n"
+        "Mohan Lal Sharma,0000055001,1250.50,5000,Ward 5 Jaipur,yes\n"
+        "Sita Devi,0000055002,300,2000,Gali 3,no\n"
         "Invalid Phone,1234,100,2000,Nowhere,no\n"
     ).encode("utf-8")
     u_commit = client.post(
@@ -231,8 +231,8 @@ def test_excel_and_csv_bulk_import_products_and_udhaar(client, isolated_env):
     assert uj["summary"]["total_opening_udhaar_paise"] == 155050
 
     # Verify udhaar balance view matches ledger and DPDP opt-in respected
-    mohan = client.get("/api/v1/households?q=9829555001").json()["households"][0]
-    sita = client.get("/api/v1/households?q=9829555002").json()["households"][0]
+    mohan = client.get("/api/v1/households?q=0000055001").json()["households"][0]
+    sita = client.get("/api/v1/households?q=0000055002").json()["households"][0]
     assert mohan["udhaar_paise"] == 125050 and mohan["status"] == "active"
     assert sita["udhaar_paise"] == 30000 and sita["status"] == "opted_out"
 
@@ -411,4 +411,26 @@ def test_mrp_only_no_extra_gst_charged(client, isolated_env):
     assert bj["total_savings_paise"] == mrp - sell
     assert "Incl. of all taxes" in bj["whatsapp_text"]
     assert "never charged extra" in bj["whatsapp_text"]
+
+
+def test_demo_phone_numbers_are_strictly_non_live(client, isolated_env):
+    """Ensure NO seeded store, supplier, household, or template phone falls in live Indian mobile series (6-9)."""
+    store_phone = client.get("/api/v1/store").json()["store"]["phone"]
+    assert store_phone.startswith("00000"), f"Demo store phone looks live: {store_phone}"
+
+    suppliers = client.get("/api/v1/suppliers").json()["suppliers"]
+    assert len(suppliers) >= 5
+    for s in suppliers:
+        assert s["phone"].startswith("00000"), f"Demo supplier phone looks live: {s['phone']}"
+
+    hhs = client.get("/api/v1/households?limit=100").json()["households"]
+    assert len(hhs) == 30
+    for hh in hhs:
+        for ph in hh.get("phones") or []:
+            assert ph.startswith("00000") and ph[0] not in "6789", f"Demo household phone looks live: {ph}"
+
+    csv_text = client.get("/api/v1/import/templates/udhaar.csv").text
+    assert "0000000101" in csv_text
+    assert "9829" not in csv_text
+
 

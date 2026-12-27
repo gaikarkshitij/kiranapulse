@@ -353,7 +353,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
               <div className="flex gap-2">
                 <input
                   className="input mono flex-1"
-                  placeholder="9829011223"
+                  placeholder="10-digit customer mobile"
                   value={paylinkPhone}
                   onChange={(e) => setPaylinkPhone(e.target.value)}
                 />
